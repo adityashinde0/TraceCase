@@ -32,6 +32,7 @@ export interface CreateCaseRequest {
 export interface CaseDetail extends CaseSummary {
   dataPath: string;
   isLocked: boolean;
+  status: 'active' | 'archived' | 'error';
 }
 
 // Domain Entities from Data Model
@@ -102,6 +103,7 @@ export interface EvidenceEnvelope {
   limitations: string[];
   generatedAt: string;
   reviewedAt?: string;
+  userNotes?: string;
 }
 
 // Questions and Intents
@@ -157,4 +159,47 @@ export interface ImportCommitResponse {
 export interface ReviewFindingRequest {
   status: FindingStatus;
   userNotes?: string;
+}
+
+// Audit Logs
+export interface AuditLogEntry {
+  eventId: string;
+  caseId: string;
+  timestamp: string;
+  action: 'create_case' | 'seed_demo' | 'import_file' | 'ask_question' | 'review_finding' | 'export_report' | 'backup_case' | 'restore_case' | 'delete_case';
+  details: Record<string, unknown>;
+}
+
+// Case Export & Backup
+export interface CaseExportEnvelope {
+  exportId: string;
+  caseId: string;
+  caseName: string;
+  schemaVersion: number;
+  exportedAt: string;
+  findings: EvidenceEnvelope[];
+  sources: SourceFile[];
+  auditCount: number;
+  disclaimer: string;
+}
+
+export interface BackupSummary {
+  backupId: string;
+  caseId: string;
+  createdAt: string;
+  relateVersion: string;
+  schemaVersion: number;
+  backupPath: string;
+  verified: boolean;
+  nodeCount: number;
+  relationshipCount: number;
+}
+
+export interface RestoreResponse {
+  success: boolean;
+  caseId: string;
+  restoredAt: string;
+  nodeCount: number;
+  relationshipCount: number;
+  message: string;
 }
