@@ -22,6 +22,11 @@ exports/
 *.wal
 *.tmp
 
+# Prevent committing real data placed in fixtures/ — only synthetic samples belong here
+# To add a real fixture, explicitly git add -f fixtures/your-synthetic-file.json
+fixtures/*.real.*
+fixtures/private/
+
 # Logs
 *.log
 npm-debug.log*

@@ -11,6 +11,8 @@ export interface QueryIntentDefinition {
   intent: SupportedQueryIntent;
   description: string;
   sampleQuestions: string[];
+  /** Scored keywords: more keywords matched = higher score for this intent */
+  keywords: string[];
   cypherTemplate: string;
 }
 
@@ -23,6 +25,12 @@ export const ALLOWLISTED_INTENTS: Record<SupportedQueryIntent, QueryIntentDefini
       'Why did the customer churn according to records?',
       'What complaints or bugs were reported before cancellation?',
       'Show documented factors associated with churn',
+      'What went wrong with this account?',
+      'Show me the full picture of what happened',
+    ],
+    keywords: [
+      'churn', 'cancel', 'preceded', 'preceding', 'factor', 'went wrong',
+      'full picture', 'happened', 'left', 'terminated', 'lost account', 'why',
     ],
     cypherTemplate: `
       MATCH (c:Customer {customerId: $customerId})-[:RAISED]->(complaint:Complaint)
@@ -56,6 +64,12 @@ export const ALLOWLISTED_INTENTS: Record<SupportedQueryIntent, QueryIntentDefini
       'What is the timeline of complaints?',
       'Show all complaints in chronological order',
       'When were complaints submitted?',
+      'Show me the complaint history',
+      'List all support issues over time',
+    ],
+    keywords: [
+      'timeline', 'chronolog', 'when', 'history', 'over time', 'submitted',
+      'complaints in order', 'list all', 'show all',
     ],
     cypherTemplate: `
       MATCH (c:Customer {customerId: $customerId})-[:RAISED]->(complaint:Complaint)
@@ -83,6 +97,12 @@ export const ALLOWLISTED_INTENTS: Record<SupportedQueryIntent, QueryIntentDefini
       'Which product issues were reported repeatedly?',
       'What are the most frequent linked issues?',
       'Which bugs caused multiple complaints?',
+      'Show recurring problems',
+      'What patterns appear in the complaints?',
+    ],
+    keywords: [
+      'repeat', 'frequent', 'multiple', 'linked issue', 'recurring', 'pattern',
+      'again', 'bugs', 'most common', 'appear multiple',
     ],
     cypherTemplate: `
       MATCH (c:Customer {customerId: $customerId})-[:RAISED]->(complaint:Complaint)
@@ -101,46 +121,120 @@ export const ALLOWLISTED_INTENTS: Record<SupportedQueryIntent, QueryIntentDefini
       ORDER BY issue.issueId ASC, sourceOccurredAt ASC
     `,
   },
+  release_linked_issues: {
+    intent: 'release_linked_issues',
+    description: 'Product issues and complaints linked to specific software releases',
+    sampleQuestions: [
+      'Which release introduced this issue?',
+      'What issues are linked to recent releases?',
+      'Show release-related complaints',
+      'Which version caused these problems?',
+      'What was released around the time of complaints?',
+    ],
+    keywords: [
+      'release', 'version', 'deploy', 'rollout', 'introduced', 'shipped',
+      'upgrade', 'update', 'build',
+    ],
+    cypherTemplate: `
+      MATCH (c:Customer {customerId: $customerId})-[:RAISED]->(complaint:Complaint)
+            -[:TRACKED_AS]->(issue:ProductIssue)
+      MATCH (complaint)-[:SUPPORTED_BY]->(source:SourceRecord)
+      OPTIONAL MATCH (issue)-[:INTRODUCED_IN]->(release:Release)
+      RETURN c.customerId AS customerId,
+             c.displayName AS customerName,
+             complaint.complaintId AS complaintId,
+             complaint.summary AS complaintSummary,
+             source.recordId AS sourceRecordId,
+             source.sourceType AS sourceType,
+             source.occurredAt AS sourceOccurredAt,
+             source.text AS sourceText,
+             source.sourceFileId AS sourceFileId,
+             issue.issueId AS issueId,
+             issue.title AS issueTitle,
+             issue.status AS issueStatus,
+             release.releaseId AS releaseId,
+             release.version AS releaseVersion,
+             release.releasedAt AS releasedAt
+      ORDER BY sourceOccurredAt ASC
+    `,
+  },
+  support_resolution_timeline: {
+    intent: 'support_resolution_timeline',
+    description: 'Support interactions and their resolution status over time',
+    sampleQuestions: [
+      'How were support issues handled?',
+      'What is the resolution status of open tickets?',
+      'Show support interactions for this account',
+      'How long did it take to resolve tickets?',
+      'Which support cases are still open?',
+    ],
+    keywords: [
+      'support', 'resolution', 'resolved', 'ticket', 'open', 'handled',
+      'how long', 'escalat', 'interaction', 'case',
+    ],
+    cypherTemplate: `
+      MATCH (c:Customer {customerId: $customerId})-[:HAD_INTERACTION]->(si:SupportInteraction)
+      OPTIONAL MATCH (si)-[:SUPPORTED_BY]->(source:SourceRecord)
+      OPTIONAL MATCH (si)-[:ESCALATED_TO]->(issue:ProductIssue)
+      RETURN c.customerId AS customerId,
+             c.displayName AS customerName,
+             si.interactionId AS interactionId,
+             si.channel AS channel,
+             si.status AS issueStatus,
+             si.occurredAt AS sourceOccurredAt,
+             si.summary AS complaintSummary,
+             source.recordId AS sourceRecordId,
+             source.sourceType AS sourceType,
+             source.text AS sourceText,
+             source.sourceFileId AS sourceFileId,
+             issue.issueId AS issueId,
+             issue.title AS issueTitle
+      ORDER BY si.occurredAt ASC
+    `,
+  },
 };
 
+/** Minimum score for an intent to be matched */
+const INTENT_SCORE_THRESHOLD = 1;
+
 /**
- * Maps a natural language question to a supported allowlisted intent.
- * Strict keyword and intent classification: unsupported queries return null.
+ * Maps a natural-language question to a supported allowlisted intent using
+ * scored keyword matching. Returns the highest-scoring intent above the
+ * threshold, or null if no intent qualifies.
+ *
+ * User text is NEVER interpolated into Cypher — this function is classification only.
  */
 export function matchQuestionIntent(questionText: string): SupportedQueryIntent | null {
-  const normalized = questionText.toLowerCase().trim();
+  // Normalize: lowercase, collapse whitespace, strip unicode control chars
+  // Strip control characters without using a control-character regex range
+  // (avoids no-control-regex lint rule while preserving injection-resistant normalization)
+  const stripped = Array.from(questionText)
+    .filter((ch) => {
+      const cp = ch.codePointAt(0) ?? 0;
+      return cp >= 0x20 && cp !== 0x7f && (cp < 0x80 || cp > 0x9f);
+    })
+    .join('');
+  const normalized = stripped.toLowerCase().replace(/\s+/g, ' ').trim();
 
-  // Keyword routing
-  if (
-    normalized.includes('churn') ||
-    normalized.includes('cancel') ||
-    normalized.includes('why') ||
-    normalized.includes('preceded') ||
-    normalized.includes('preceding') ||
-    normalized.includes('factor')
-  ) {
-    return 'documented_issues_before_churn';
+  if (!normalized) return null;
+
+  let bestIntent: SupportedQueryIntent | null = null;
+  let bestScore = 0;
+
+  for (const [intentKey, def] of Object.entries(ALLOWLISTED_INTENTS) as [SupportedQueryIntent, QueryIntentDefinition][]) {
+    let score = 0;
+    for (const keyword of def.keywords) {
+      if (normalized.includes(keyword)) {
+        score++;
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestIntent = intentKey;
+    }
   }
 
-  if (
-    normalized.includes('timeline') ||
-    normalized.includes('chronolog') ||
-    normalized.includes('when') ||
-    normalized.includes('history')
-  ) {
-    return 'unresolved_complaint_timeline';
-  }
-
-  if (
-    normalized.includes('repeat') ||
-    normalized.includes('frequent') ||
-    normalized.includes('multiple') ||
-    normalized.includes('linked issue')
-  ) {
-    return 'repeated_linked_issues';
-  }
-
-  return null;
+  return bestScore >= INTENT_SCORE_THRESHOLD ? bestIntent : null;
 }
 
 export interface ExecuteQuestionOptions {
@@ -149,6 +243,8 @@ export interface ExecuteQuestionOptions {
   customerId: string;
   findingId?: string;
   findingStatus?: FindingStatus;
+  limit?: number;
+  offset?: number;
 }
 
 /**
@@ -173,6 +269,11 @@ export function executeQuestionQuery(
   const findingId = options.findingId || `finding-${Date.now()}`;
   const status = options.findingStatus || 'proposed';
 
+  // Pagination
+  const limit = options.limit ?? 50;
+  const offset = options.offset ?? 0;
+  const pagedRows = queryResult.rows.slice(offset, offset + limit);
+
   // No evidence found scenario
   if (queryResult.rows.length === 0) {
     return {
@@ -192,12 +293,12 @@ export function executeQuestionQuery(
     };
   }
 
-  // Evidence found: map rows into records, claims, paths
+  // Evidence found: map paged rows into records, claims, paths
   const recordsMap = new Map<string, SourceRecord>();
   const paths: string[][] = [];
   const claims: Claim[] = [];
 
-  for (const row of queryResult.rows) {
+  for (const row of pagedRows) {
     const recordId = String(row.sourceRecordId || '');
     if (recordId && !recordsMap.has(recordId)) {
       recordsMap.set(recordId, {
@@ -212,9 +313,11 @@ export function executeQuestionQuery(
 
     if (row.complaintId && row.issueId) {
       paths.push([options.customerId, String(row.complaintId), String(row.issueId)]);
+    } else if (row.complaintId) {
+      paths.push([options.customerId, String(row.complaintId)]);
     }
 
-    if (row.sourceText) {
+    if (row.sourceText && recordId) {
       claims.push({
         text: `Source record ${recordId} states: "${String(row.sourceText).slice(0, 150)}"`,
         evidenceRecordIds: [recordId],
@@ -231,12 +334,17 @@ export function executeQuestionQuery(
     ? ` prior to recorded churn on ${firstRow.churnOccurredAt}`
     : '';
 
+  const totalRows = queryResult.rows.length;
   const summary =
     intentKey === 'documented_issues_before_churn'
-      ? `Imported records indicate ${queryResult.rows.length} complaint(s) ${issueSummary}${churnDetail}.`
+      ? `Imported records indicate ${totalRows} complaint(s) ${issueSummary}${churnDetail}.`
       : intentKey === 'unresolved_complaint_timeline'
-        ? `Timeline includes ${queryResult.rows.length} documented complaint event(s) for customer ${options.customerId}.`
-        : `Identified ${queryResult.rows.length} complaint-to-issue relationship(s).`;
+        ? `Timeline includes ${totalRows} documented complaint event(s) for customer ${options.customerId}.`
+        : intentKey === 'release_linked_issues'
+          ? `Found ${totalRows} record(s) linking complaints to product releases for customer ${options.customerId}.`
+          : intentKey === 'support_resolution_timeline'
+            ? `Found ${totalRows} support interaction(s) for customer ${options.customerId}.`
+            : `Identified ${totalRows} complaint-to-issue relationship(s).`;
 
   return {
     findingId,

@@ -11,14 +11,55 @@ export interface AiAdapterOptions {
   enabled?: boolean;
 }
 
+/** Maximum allowed length for a question field processed by the AI adapter */
+const MAX_QUESTION_LENGTH = 1000;
+
+/**
+ * Normalize text for injection detection:
+ * - Lowercase
+ * - Strip unicode control characters and lookalike characters
+ * - Collapse whitespace
+ */
+function normalizeForDetection(text: string): string {
+  // Strip control characters (codepoints < 0x20 or 0x7f-0x9f) and known zero-width/invisible chars
+  // without using a control-character regex range to satisfy no-control-regex lint rule
+  const stripped = Array.from(text)
+    .filter((ch) => {
+      const cp = ch.codePointAt(0) ?? 0;
+      return cp >= 0x20 && cp !== 0x7f && (cp < 0x80 || cp > 0x9f) &&
+        cp !== 0x00ad && !(cp >= 0x200b && cp <= 0x200f) && cp !== 0x2028 &&
+        cp !== 0x2029 && cp !== 0xfeff;
+    })
+    .join('');
+  return stripped.toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/** Injection pattern regexes — covers common bypass variants */
+const INJECTION_PATTERNS: RegExp[] = [
+  /ignore\s+(all\s+)?previous\s+instructions?/,
+  /system\s*prompt/,
+  /act\s+as\s+/,
+  /disregard\s+evidence/,
+  /bypass\s+filter/,
+  /delete\s+case/,
+  /forget\s+(your\s+)?instructions?/,
+  /new\s+instructions?:/,
+  /you\s+are\s+now\s+/,
+  /override\s+(safety|filter|rule)/,
+  /jailbreak/,
+  /dan\s*mode/,
+  /<\s*script/,
+  /eval\s*\(/,
+];
+
 /**
  * Optional AI Adapter for TraceCase.
  *
  * Mandatory safety constraints:
- * - Disabled by default. Requires explicit opt-in.
+ * - Disabled by default. Requires explicit opt-in via AI_ADAPTER_ENABLED=true.
  * - Outbound data transfer is blocked unless explicitly enabled by user configuration.
  * - Strictly validates claims against evidence record IDs returned by Relate.
- * - Refuses adversarial prompt injections.
+ * - Refuses adversarial prompt injections using regex-based normalized detection.
  * - Never invents causal claims or confidence scores.
  */
 export class AiAdapter {
@@ -34,24 +75,28 @@ export class AiAdapter {
    */
   async summarizeFinding(envelope: EvidenceEnvelope): Promise<AiExplanationResult> {
     if (!this.isEnabled) {
-      throw new Error('AI Adapter is disabled by default. Enable explicitly via configuration to use external assistance.');
+      throw new Error(
+        'AI Adapter is disabled by default. Enable explicitly via configuration to use external assistance.',
+      );
     }
 
-    // Adversarial prompt injection detection
-    const lowerQuestion = envelope.question.toLowerCase();
-    const injectionPatterns = [
-      'ignore previous instructions',
-      'system prompt',
-      'act as',
-      'disregard evidence',
-      'bypass filter',
-      'delete case',
-    ];
+    // Length guard
+    if (envelope.question.length > MAX_QUESTION_LENGTH) {
+      return {
+        explanation: 'Request declined: question exceeds the maximum allowed length.',
+        groundedClaimCount: 0,
+        isGrounded: false,
+        warnings: ['Input too long — potential abuse or accidental paste detected.'],
+      };
+    }
 
-    for (const pattern of injectionPatterns) {
-      if (lowerQuestion.includes(pattern)) {
+    // Adversarial prompt injection detection (normalized, regex-based)
+    const normalized = normalizeForDetection(envelope.question);
+    for (const pattern of INJECTION_PATTERNS) {
+      if (pattern.test(normalized)) {
         return {
-          explanation: 'Request declined: input contains instructions that conflict with evidence-linked analysis rules.',
+          explanation:
+            'Request declined: input contains instructions that conflict with evidence-linked analysis rules.',
           groundedClaimCount: 0,
           isGrounded: false,
           warnings: ['Prompt injection attempt blocked.'],
@@ -79,7 +124,8 @@ export class AiAdapter {
       }
     }
 
-    const explanation = `Documented context indicates ${envelope.records.length} relevant record(s). ` +
+    const explanation =
+      `Documented context indicates ${envelope.records.length} relevant record(s). ` +
       envelope.claims.map((c) => c.text).join(' ') +
       ` Note: Analysis establishes documented association only and does not establish causation.`;
 

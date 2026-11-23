@@ -20,6 +20,62 @@ export interface StagedFile {
   createdAt: number;
 }
 
+/** Staged file tokens expire after this many milliseconds (10 minutes) */
+const STAGED_TOKEN_TTL_MS = 10 * 60 * 1000;
+
+/** Allowed sourceFileId format for path-safe lookups */
+const SOURCE_FILE_ID_RE = /^file-[a-f0-9]{8}$|^file-demo-\d{3}$/;
+
+/** Safe CSV parser — handles quoted fields, escaped quotes, BOM, and uniform column counts */
+function parseCSV(text: string): Array<Record<string, unknown>> {
+  // Strip BOM if present
+  const cleaned = text.startsWith('\ufeff') ? text.slice(1) : text;
+  const lines = cleaned.split(/\r?\n/);
+  const nonEmpty = lines.filter((l) => l.trim().length > 0);
+  if (nonEmpty.length < 2) return [];
+
+  function splitCSVLine(line: string): string[] {
+    const values: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    let i = 0;
+    while (i < line.length) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          // Escaped quote inside quoted field
+          current += '"';
+          i += 2;
+          continue;
+        }
+        inQuotes = !inQuotes;
+      } else if (ch === ',' && !inQuotes) {
+        values.push(current);
+        current = '';
+      } else {
+        current += ch;
+      }
+      i++;
+    }
+    values.push(current);
+    return values;
+  }
+
+  const headers = splitCSVLine(nonEmpty[0]).map((h) => h.trim());
+  const records: Array<Record<string, unknown>> = [];
+
+  for (let i = 1; i < nonEmpty.length; i++) {
+    const values = splitCSVLine(nonEmpty[i]);
+    const record: Record<string, unknown> = {};
+    for (let j = 0; j < headers.length; j++) {
+      record[headers[j]] = values[j] !== undefined ? values[j].trim() : '';
+    }
+    records.push(record);
+  }
+
+  return records;
+}
+
 export class Importer {
   private staged = new Map<string, StagedFile>();
   private caseManager: CaseManager;
@@ -28,38 +84,23 @@ export class Importer {
     this.caseManager = caseManager;
   }
 
-  /**
-   * Safe parser for simple CSV content
-   */
-  private parseCSV(text: string): Array<Record<string, unknown>> {
-    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    if (lines.length < 2) {
-      return [];
-    }
-
-    const headers = lines[0].split(',').map((h) => h.trim().replace(/^["']|["']$/g, ''));
-    const records: Array<Record<string, unknown>> = [];
-
-    for (let i = 1; i < lines.length; i++) {
-      const line = lines[i];
-      // Regex to split on comma outside quotes
-      const values = line.match(/(?:[^\s",]+|"[^"]*")+/g) || line.split(',');
-      const record: Record<string, unknown> = {};
-
-      for (let j = 0; j < headers.length; j++) {
-        const val = values[j] ? values[j].trim().replace(/^["']|["']$/g, '') : '';
-        record[headers[j]] = val;
+  /** Evict staged entries older than STAGED_TOKEN_TTL_MS */
+  private evictExpiredStagedFiles(): void {
+    const now = Date.now();
+    for (const [token, staged] of this.staged) {
+      if (now - staged.createdAt > STAGED_TOKEN_TTL_MS) {
+        this.staged.delete(token);
       }
-      records.push(record);
     }
-
-    return records;
   }
 
   /**
-   * Preview an import file without committing it to the database
+   * Preview an import file without committing it to the database.
    */
   async preview(caseId: string, req: ImportPreviewRequest): Promise<ImportPreviewResponse> {
+    // Evict expired staged files on each preview call (SEC-3)
+    this.evictExpiredStagedFiles();
+
     const buffer = Buffer.from(req.contentBase64, 'base64');
 
     // 10MB limit enforcement
@@ -78,7 +119,11 @@ export class Importer {
         const parsed = JSON.parse(text);
         if (Array.isArray(parsed)) {
           parsedRecords = parsed;
-        } else if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { records?: unknown[] }).records)) {
+        } else if (
+          parsed &&
+          typeof parsed === 'object' &&
+          Array.isArray((parsed as { records?: unknown[] }).records)
+        ) {
           parsedRecords = (parsed as { records: Array<Record<string, unknown>> }).records;
         } else {
           parsedRecords = [parsed];
@@ -87,7 +132,7 @@ export class Importer {
         throw new Error(`Failed to parse JSON file: ${err instanceof Error ? err.message : String(err)}`);
       }
     } else if (req.format === 'csv') {
-      parsedRecords = this.parseCSV(text);
+      parsedRecords = parseCSV(text);
     } else {
       throw new Error(`Unsupported format: "${req.format}". Only "json" and "csv" are supported.`);
     }
@@ -98,7 +143,9 @@ export class Importer {
       const manifest: CaseManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
       const existing = Object.values(manifest.sources || {}).find((s) => s.sha256 === sha256);
       if (existing) {
-        warnings.push(`File matches exact SHA-256 digest of previously imported file "${existing.filename}".`);
+        warnings.push(
+          `File matches exact SHA-256 digest of previously imported file "${existing.filename}".`,
+        );
       }
     }
 
@@ -127,9 +174,13 @@ export class Importer {
   }
 
   /**
-   * Commit a staged import file into the Relate case graph and retain raw source bytes
+   * Commit a staged import file into the Relate case graph and retain raw source bytes.
+   * Manifest is updated ONLY after the Relate transaction commits successfully (REL-2).
    */
   async commit(caseId: string, req: ImportCommitRequest): Promise<ImportCommitResponse> {
+    // Evict expired staged files
+    this.evictExpiredStagedFiles();
+
     const stagedFile = this.staged.get(req.fileToken);
     if (!stagedFile || stagedFile.caseId !== caseId) {
       throw new Error('Invalid or expired staged file token. Please preview the file again.');
@@ -184,11 +235,7 @@ export class Importer {
          WITH cust
          MATCH (c:Case {caseId: $caseId})
          MERGE (c)-[:HAS_CUSTOMER]->(cust)`,
-        {
-          caseId,
-          customerId,
-          displayName: customerId,
-        },
+        { caseId, customerId, displayName: customerId },
       );
       entitiesCreated += custRes.summary.nodesCreated;
       relationshipsCreated += custRes.summary.relationshipsCreated;
@@ -197,8 +244,12 @@ export class Importer {
       for (let idx = 0; idx < stagedFile.parsedRecords.length; idx++) {
         const item = stagedFile.parsedRecords[idx];
         const recordId = `rec-${sourceFileId}-${idx + 1}`;
-        const text = String(item.text || item.message || item.summary || item.description || JSON.stringify(item));
-        const occurredAt = String(item.timestamp || item.occurredAt || item.date || new Date().toISOString());
+        const text = String(
+          item.text || item.message || item.summary || item.description || JSON.stringify(item),
+        );
+        const occurredAt = String(
+          item.timestamp || item.occurredAt || item.date || new Date().toISOString(),
+        );
         const sourceType = String(item.type || item.sourceType || 'imported_record');
 
         const recRes = store.query(
@@ -209,14 +260,7 @@ export class Importer {
            MATCH (sf:SourceFile {sourceFileId: $sourceFileId}), (cust:Customer {customerId: $customerId})
            MERGE (sf)-[:CONTAINS_RECORD]->(sr)
            MERGE (sr)-[:ABOUT_CUSTOMER]->(cust)`,
-          {
-            recordId,
-            sourceType,
-            occurredAt,
-            text,
-            sourceFileId,
-            customerId,
-          },
+          { recordId, sourceType, occurredAt, text, sourceFileId, customerId },
         );
         recordsImported++;
         entitiesCreated += recRes.summary.nodesCreated;
@@ -233,19 +277,14 @@ export class Importer {
              MATCH (cust:Customer {customerId: $customerId}), (sr:SourceRecord {recordId: $recordId})
              MERGE (cust)-[:RAISED]->(cp)
              MERGE (cp)-[:SUPPORTED_BY]->(sr)`,
-            {
-              compId,
-              summary,
-              occurredAt,
-              customerId,
-              recordId,
-            },
+            { compId, summary, occurredAt, customerId, recordId },
           );
           entitiesCreated += compRes.summary.nodesCreated;
           relationshipsCreated += compRes.summary.relationshipsCreated;
         }
       }
 
+      // REL-2: Commit BEFORE updating the manifest so they stay in sync
       store.commitTransaction();
       store.checkpoint();
     } catch (err: unknown) {
@@ -254,13 +293,15 @@ export class Importer {
       if (fs.existsSync(sourceFilePath)) {
         fs.unlinkSync(sourceFilePath);
       }
-      throw new Error(`Failed to commit import into Relate: ${err instanceof Error ? err.message : String(err)}`);
+      throw new Error(
+        `Failed to commit import into Relate: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
 
     // Clean up staged memory
     this.staged.delete(req.fileToken);
 
-    // Update manifest with exact SHA-256 digest
+    // REL-2: Update manifest only AFTER successful commit
     const manifestPath = this.caseManager.getManifestPath(caseId);
     const manifest: CaseManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
     manifest.sources[sourceFileId] = {
@@ -292,14 +333,25 @@ export class Importer {
   }
 
   /**
-   * Verify whether the retained raw file bytes match the recorded SHA-256 digest
+   * Verify whether the retained raw file bytes match the recorded SHA-256 digest.
+   * sourceFileId is validated against an allowlist pattern before filesystem use (SEC-4).
    */
-  async verifyDigest(caseId: string, sourceFileId: string): Promise<{
+  async verifyDigest(
+    caseId: string,
+    sourceFileId: string,
+  ): Promise<{
     sourceFileId: string;
     status: 'verified' | 'mismatch';
     manifestSha256: string;
     computedSha256: string;
   }> {
+    // SEC-4: Strict allowlist validation on sourceFileId before any filesystem operation
+    if (!SOURCE_FILE_ID_RE.test(sourceFileId)) {
+      throw new Error(
+        `Invalid sourceFileId format: "${sourceFileId}". Expected file-<8 hex chars>.`,
+      );
+    }
+
     const manifestPath = this.caseManager.getManifestPath(caseId);
     if (!fs.existsSync(manifestPath)) {
       throw new Error(`Case "${caseId}" manifest not found.`);
@@ -321,14 +373,8 @@ export class Importer {
 
     const rawBuffer = fs.readFileSync(path.join(sourcesDir, targetFile));
     const computedSha256 = crypto.createHash('sha256').update(rawBuffer).digest('hex');
-
     const status = computedSha256 === sourceMeta.sha256 ? 'verified' : 'mismatch';
 
-    return {
-      sourceFileId,
-      status,
-      manifestSha256: sourceMeta.sha256,
-      computedSha256,
-    };
+    return { sourceFileId, status, manifestSha256: sourceMeta.sha256, computedSha256 };
   }
 }

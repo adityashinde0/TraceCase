@@ -9,6 +9,7 @@ import {
   EvidenceEnvelope,
   CaseExportEnvelope,
   SourceFile,
+  VALID_FINDING_STATUSES,
 } from '@tracecase/contracts';
 import { executeQuestionQuery, matchQuestionIntent } from '@tracecase/graph';
 import { CaseManager } from './case-manager.js';
@@ -22,12 +23,21 @@ export interface ServerOptions {
 
 const startTime = Date.now();
 
+/** Allowed CORS ports for loopback origins — no port 3000 (SEC-2) */
+const ALLOWED_LOOPBACK_PORTS = new Set(['5173', '4000']);
+
+/** Local timezone offset label for export timestamps (UX-5) */
+function localTimezoneLabel(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return 'UTC';
+  }
+}
+
 export function createServer(options: ServerOptions = {}): FastifyInstance {
   const caseManager = new CaseManager(options.dataDir);
   const importer = new Importer(caseManager);
-
-  // In-memory findings cache per case for review workflow
-  const caseFindings = new Map<string, Map<string, EvidenceEnvelope>>();
 
   const app = Fastify({
     logger: {
@@ -45,7 +55,7 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
     bodyLimit: 10 * 1024 * 1024,
   });
 
-  // Strict local origin controls (loopback only)
+  // SEC-2: Strict loopback-only CORS — only ports 5173 and 4000 allowed
   app.register(cors, {
     origin: (origin, cb) => {
       if (!origin) {
@@ -56,20 +66,21 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
         const url = new URL(origin);
         if (
           (url.hostname === 'localhost' || url.hostname === '127.0.0.1') &&
-          (url.port === '5173' || url.port === '4000' || url.port === '3000')
+          ALLOWED_LOOPBACK_PORTS.has(url.port)
         ) {
           cb(null, true);
           return;
         }
       } catch {
-        // Invalid URL
+        // Invalid URL — block
       }
       cb(new Error('Cross-origin request blocked by TraceCase security policy'), false);
     },
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   });
 
-  // Health endpoint
+  // ─── Health ───────────────────────────────────────────────────────────────
+
   app.get<{ Reply: HealthResponse }>('/api/v1/health', async () => {
     return {
       status: 'ok',
@@ -81,29 +92,41 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
     };
   });
 
-  // --- Case Lifecycle Endpoints ---
+  // ─── Case Lifecycle ───────────────────────────────────────────────────────
 
-  // List all cases
   app.get('/api/v1/cases', async () => {
     const cases = await caseManager.listCases();
     return { cases, total: cases.length };
   });
 
-  // Create new case
-  app.post<{ Body: CreateCaseRequest }>('/api/v1/cases', async (request, reply) => {
-    const { name, caseId } = request.body || {};
-    try {
-      const created = await caseManager.createCase({ name, caseId });
-      return reply.code(201).send(created);
-    } catch (err: unknown) {
-      return reply.code(400).send({
-        error: 'CASE_CREATION_FAILED',
-        message: err instanceof Error ? err.message : String(err),
-      });
-    }
-  });
+  app.post<{ Body: CreateCaseRequest }>(
+    '/api/v1/cases',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['name'],
+          properties: {
+            name: { type: 'string', minLength: 1, maxLength: 200 },
+            caseId: { type: 'string', pattern: '^[a-zA-Z0-9_-]+$', maxLength: 64 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { name, caseId } = request.body;
+      try {
+        const created = await caseManager.createCase({ name, caseId });
+        return reply.code(201).send(created);
+      } catch (err: unknown) {
+        return reply.code(400).send({
+          error: 'CASE_CREATION_FAILED',
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
 
-  // Get case details
   app.get<{ Params: { caseId: string } }>('/api/v1/cases/:caseId', async (request, reply) => {
     const { caseId } = request.params;
     try {
@@ -121,23 +144,36 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
     }
   });
 
-  // Delete case (requires explicit confirmation body)
   app.delete<{
     Params: { caseId: string };
     Body: { confirmation: string };
-  }>('/api/v1/cases/:caseId', async (request, reply) => {
-    const { caseId } = request.params;
-    const { confirmation } = request.body || {};
-    try {
-      const result = await caseManager.deleteCase(caseId, confirmation);
-      return result;
-    } catch (err: unknown) {
-      return reply.code(400).send({
-        error: 'DELETION_FAILED',
-        message: err instanceof Error ? err.message : String(err),
-      });
-    }
-  });
+  }>(
+    '/api/v1/cases/:caseId',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['confirmation'],
+          properties: {
+            confirmation: { type: 'string', minLength: 1, maxLength: 100 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { caseId } = request.params;
+      const { confirmation } = request.body;
+      try {
+        const result = await caseManager.deleteCase(caseId, confirmation);
+        return result;
+      } catch (err: unknown) {
+        return reply.code(400).send({
+          error: 'DELETION_FAILED',
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
 
   // Seed synthetic demo case
   app.post<{ Params: { caseId: string } }>(
@@ -145,8 +181,8 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
     async (request, reply) => {
       const { caseId } = request.params;
       try {
-        const seeded = await caseManager.seedDemo(caseId);
-        return seeded;
+        const { detail, alreadySeeded } = await caseManager.seedDemo(caseId);
+        return { ...detail, alreadySeeded };
       } catch (err: unknown) {
         return reply.code(500).send({
           error: 'SEED_FAILED',
@@ -170,41 +206,70 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
     }
   });
 
-  // --- Import Endpoints ---
+  // ─── Import ───────────────────────────────────────────────────────────────
 
-  // Preview import
   app.post<{
     Params: { caseId: string };
     Body: { filename: string; format: 'json' | 'csv'; contentBase64: string };
-  }>('/api/v1/cases/:caseId/imports/preview', async (request, reply) => {
-    const { caseId } = request.params;
-    try {
-      const preview = await importer.preview(caseId, request.body);
-      return preview;
-    } catch (err: unknown) {
-      return reply.code(400).send({
-        error: 'IMPORT_PREVIEW_FAILED',
-        message: err instanceof Error ? err.message : String(err),
-      });
-    }
-  });
+  }>(
+    '/api/v1/cases/:caseId/imports/preview',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['filename', 'format', 'contentBase64'],
+          properties: {
+            filename: { type: 'string', minLength: 1, maxLength: 255 },
+            format: { type: 'string', enum: ['json', 'csv'] },
+            contentBase64: { type: 'string', minLength: 1 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { caseId } = request.params;
+      try {
+        const preview = await importer.preview(caseId, request.body);
+        return preview;
+      } catch (err: unknown) {
+        return reply.code(400).send({
+          error: 'IMPORT_PREVIEW_FAILED',
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
 
-  // Commit import
   app.post<{
     Params: { caseId: string };
     Body: { fileToken: string; customerId?: string };
-  }>('/api/v1/cases/:caseId/imports/commit', async (request, reply) => {
-    const { caseId } = request.params;
-    try {
-      const result = await importer.commit(caseId, request.body);
-      return result;
-    } catch (err: unknown) {
-      return reply.code(400).send({
-        error: 'IMPORT_COMMIT_FAILED',
-        message: err instanceof Error ? err.message : String(err),
-      });
-    }
-  });
+  }>(
+    '/api/v1/cases/:caseId/imports/commit',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['fileToken'],
+          properties: {
+            fileToken: { type: 'string', minLength: 1, maxLength: 100 },
+            customerId: { type: 'string', maxLength: 200 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { caseId } = request.params;
+      try {
+        const result = await importer.commit(caseId, request.body);
+        return result;
+      } catch (err: unknown) {
+        return reply.code(400).send({
+          error: 'IMPORT_COMMIT_FAILED',
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
 
   // Verify SHA-256 digest
   app.post<{
@@ -222,69 +287,81 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
     }
   });
 
-  // --- Questions, Evidence Envelopes & Findings ---
+  // ─── Questions, Evidence Envelopes & Findings ─────────────────────────────
 
-  // Ask question / execute intent
   app.post<{
     Params: { caseId: string };
     Body: AskQuestionRequest;
-  }>('/api/v1/cases/:caseId/questions', async (request, reply) => {
-    const { caseId } = request.params;
-    const { questionText, intent, customerId } = request.body || {};
+  }>(
+    '/api/v1/cases/:caseId/questions',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['questionText'],
+          properties: {
+            questionText: { type: 'string', minLength: 1, maxLength: 1000 },
+            intent: { type: 'string' },
+            customerId: { type: 'string', maxLength: 200 },
+            limit: { type: 'integer', minimum: 1, maximum: 200 },
+            offset: { type: 'integer', minimum: 0 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { caseId } = request.params;
+      const { questionText, intent, customerId, limit = 50, offset = 0 } = request.body || {};
 
-    if (!questionText) {
-      return reply.code(400).send({ error: 'MISSING_QUESTION', message: 'questionText is required.' });
-    }
-
-    const matchedIntent = intent || matchQuestionIntent(questionText);
-    if (!matchedIntent) {
-      return {
-        supported: false,
-        message:
-          'Question is not currently supported by allowlisted intent catalog. Supported topics include documented complaints, unresolved issue timelines, and repeated bug associations.',
-      };
-    }
-
-    try {
-      const store = caseManager.openCaseStore(caseId);
-
-      // Default customer from graph if not specified
-      let targetCustId = customerId;
-      if (!targetCustId) {
-        const custRes = store.query('MATCH (c:Customer) RETURN c.customerId AS id LIMIT 1');
-        targetCustId = custRes.rows[0]?.id ? String(custRes.rows[0].id) : 'crm:acct-104';
+      const matchedIntent = intent || matchQuestionIntent(questionText);
+      if (!matchedIntent) {
+        return {
+          supported: false,
+          message:
+            'Question is not currently supported. Supported topics: documented complaints before churn, unresolved complaint timelines, repeated linked issues, release-linked issues, and support resolution timelines.',
+        };
       }
 
-      const envelope = executeQuestionQuery(store, {
-        intent: matchedIntent,
-        questionText,
-        customerId: targetCustId,
-      });
+      try {
+        const store = caseManager.openCaseStore(caseId);
 
-      // Cache finding in case findings map
-      if (!caseFindings.has(caseId)) {
-        caseFindings.set(caseId, new Map());
+        let targetCustId = customerId;
+        if (!targetCustId) {
+          const custRes = store.query('MATCH (c:Customer) RETURN c.customerId AS id LIMIT 1');
+          targetCustId = custRes.rows[0]?.id ? String(custRes.rows[0].id) : 'crm:acct-104';
+        }
+
+        const envelope = executeQuestionQuery(store, {
+          intent: matchedIntent,
+          questionText,
+          customerId: targetCustId,
+          limit,
+          offset,
+        });
+
+        // SEC-1/REL-1: Persist finding to disk immediately
+        caseManager.persistFinding(caseId, envelope);
+
+        await caseManager.logAudit(caseId, 'ask_question', {
+          findingId: envelope.findingId,
+          intent: matchedIntent,
+          recordCount: envelope.records.length,
+        });
+
+        return {
+          supported: true,
+          intent: matchedIntent,
+          evidenceEnvelope: envelope,
+          total: envelope.records.length,
+        };
+      } catch (err: unknown) {
+        return reply.code(500).send({
+          error: 'QUERY_EXECUTION_FAILED',
+          message: err instanceof Error ? err.message : String(err),
+        });
       }
-      caseFindings.get(caseId)!.set(envelope.findingId, envelope);
-
-      await caseManager.logAudit(caseId, 'ask_question', {
-        findingId: envelope.findingId,
-        intent: matchedIntent,
-        recordCount: envelope.records.length,
-      });
-
-      return {
-        supported: true,
-        intent: matchedIntent,
-        evidenceEnvelope: envelope,
-      };
-    } catch (err: unknown) {
-      return reply.code(500).send({
-        error: 'QUERY_EXECUTION_FAILED',
-        message: err instanceof Error ? err.message : String(err),
-      });
-    }
-  });
+    },
+  );
 
   // Get raw source record details for citation drawer
   app.get<{
@@ -303,7 +380,10 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
       );
 
       if (res.rows.length === 0) {
-        return reply.code(404).send({ error: 'RECORD_NOT_FOUND', message: `Record "${recordId}" not found.` });
+        return reply.code(404).send({
+          error: 'RECORD_NOT_FOUND',
+          message: `Record "${recordId}" not found.`,
+        });
       }
 
       return res.rows[0];
@@ -315,125 +395,177 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
     }
   });
 
-  // Review finding (accept, edit, reject)
+  // Review finding — persist updated state to disk (SEC-1/REL-1)
   app.post<{
     Params: { caseId: string; findingId: string };
     Body: ReviewFindingRequest;
-  }>('/api/v1/cases/:caseId/findings/:findingId/review', async (request, reply) => {
-    const { caseId, findingId } = request.params;
-    const { status, userNotes } = request.body || {};
+  }>(
+    '/api/v1/cases/:caseId/findings/:findingId/review',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['status'],
+          properties: {
+            // CODE-4: 'edited' is now validated (all 4 valid statuses listed)
+            status: { type: 'string', enum: VALID_FINDING_STATUSES },
+            userNotes: { type: 'string', maxLength: 2000 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { caseId, findingId } = request.params;
+      const { status, userNotes } = request.body || {};
 
-    const findingsMap = caseFindings.get(caseId);
-    const finding = findingsMap?.get(findingId);
+      // Load finding from disk (SEC-1: no longer in-memory only)
+      const findings = caseManager.loadFindings(caseId);
+      const finding = findings.get(findingId);
 
-    if (!finding) {
-      return reply.code(404).send({ error: 'FINDING_NOT_FOUND', message: `Finding "${findingId}" not found.` });
-    }
-
-    finding.status = status;
-    finding.reviewedAt = new Date().toISOString();
-    finding.userNotes = userNotes;
-
-    await caseManager.logAudit(caseId, 'review_finding', {
-      findingId,
-      status,
-      userNotes,
-    });
-
-    return finding;
-  });
-
-  // List reviewed findings for case
-  app.get<{ Params: { caseId: string } }>('/api/v1/cases/:caseId/findings', async (request) => {
-    const { caseId } = request.params;
-    const findingsMap = caseFindings.get(caseId);
-    const findings = findingsMap ? Array.from(findingsMap.values()) : [];
-    return { caseId, findings };
-  });
-
-  // --- Export and Backup Endpoints ---
-
-  // Evidence Report Export
-  app.get<{ Params: { caseId: string } }>('/api/v1/cases/:caseId/export', async (request, reply) => {
-    const { caseId } = request.params;
-    try {
-      const caseDetail = await caseManager.getCase(caseId);
-      if (!caseDetail) {
-        return reply.code(404).send({ error: 'CASE_NOT_FOUND', message: `Case "${caseId}" not found.` });
+      if (!finding) {
+        return reply.code(404).send({
+          error: 'FINDING_NOT_FOUND',
+          message: `Finding "${findingId}" not found.`,
+        });
       }
 
-      const manifestPath = caseManager.getManifestPath(caseId);
-      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
-      const sources: SourceFile[] = Object.values(manifest.sources || {}).map((val: unknown) => {
-        const s = val as Record<string, unknown>;
-        return {
-          sourceFileId: String(s.sourceFileId || ''),
-          filename: String(s.filename || ''),
-          sha256: s.sha256 ? String(s.sha256) : null,
-          digestStatus: s.sha256 ? 'verified' : 'not-computed-demo',
-          importedAt: String(s.importedAt || ''),
-          mediaType: String(s.mediaType || 'application/json'),
-          sizeBytes: Number(s.sizeBytes || 0),
-        };
-      });
-
-      const findings = caseFindings.get(caseId) ? Array.from(caseFindings.get(caseId)!.values()) : [];
-      const auditLogs = await caseManager.getAuditLogs(caseId);
-
-      const exportEnvelope: CaseExportEnvelope = {
-        exportId: `export-${Date.now()}`,
-        caseId,
-        caseName: caseDetail.name,
-        schemaVersion: caseDetail.schemaVersion,
-        exportedAt: new Date().toISOString(),
-        findings,
-        sources,
-        auditCount: auditLogs.length,
-        disclaimer:
-          'This TraceCase export organizes retrievable factual records and reviewed findings. SHA-256 digests verify source byte integrity relative to ingestion. The graph demonstrates documented temporal association and reviewed relationships; it does not establish causality or legal admissibility.',
+      const updated: EvidenceEnvelope = {
+        ...finding,
+        status,
+        reviewedAt: new Date().toISOString(),
+        userNotes,
       };
 
-      await caseManager.logAudit(caseId, 'export_report', { exportId: exportEnvelope.exportId });
-      return exportEnvelope;
-    } catch (err: unknown) {
-      return reply.code(500).send({
-        error: 'EXPORT_FAILED',
-        message: err instanceof Error ? err.message : String(err),
-      });
-    }
-  });
+      // Persist review state to disk
+      caseManager.persistFinding(caseId, updated);
 
-  // Create verified backup
-  app.post<{ Params: { caseId: string } }>('/api/v1/cases/:caseId/backup', async (request, reply) => {
-    const { caseId } = request.params;
-    try {
-      const backup = await caseManager.createBackup(caseId);
-      return backup;
-    } catch (err: unknown) {
-      return reply.code(500).send({
-        error: 'BACKUP_FAILED',
-        message: err instanceof Error ? err.message : String(err),
-      });
-    }
-  });
+      await caseManager.logAudit(caseId, 'review_finding', { findingId, status, userNotes });
 
-  // Restore backup
+      return updated;
+    },
+  );
+
+  // List all findings for a case (loaded from disk)
+  app.get<{ Params: { caseId: string } }>(
+    '/api/v1/cases/:caseId/findings',
+    async (request) => {
+      const { caseId } = request.params;
+      const findings = caseManager.loadFindings(caseId);
+      return { caseId, findings: Array.from(findings.values()) };
+    },
+  );
+
+  // ─── Export & Backup ──────────────────────────────────────────────────────
+
+  app.get<{ Params: { caseId: string } }>(
+    '/api/v1/cases/:caseId/export',
+    async (request, reply) => {
+      const { caseId } = request.params;
+      try {
+        const caseDetail = await caseManager.getCase(caseId);
+        if (!caseDetail) {
+          return reply.code(404).send({
+            error: 'CASE_NOT_FOUND',
+            message: `Case "${caseId}" not found.`,
+          });
+        }
+
+        const manifestPath = caseManager.getManifestPath(caseId);
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+        const sources: SourceFile[] = Object.values(manifest.sources || {}).map((val: unknown) => {
+          const s = val as Record<string, unknown>;
+          return {
+            sourceFileId: String(s.sourceFileId || ''),
+            filename: String(s.filename || ''),
+            sha256: s.sha256 ? String(s.sha256) : null,
+            digestStatus: s.sha256 ? 'verified' : 'not-computed-demo',
+            importedAt: String(s.importedAt || ''),
+            mediaType: String(s.mediaType || 'application/json'),
+            sizeBytes: Number(s.sizeBytes || 0),
+          };
+        });
+
+        // UX-5: Include local timezone in export timestamp
+        const exportedAt = new Date().toISOString();
+        const exportedAtTimezone = localTimezoneLabel();
+
+        // Load findings from disk (SEC-1: persistent, not in-memory)
+        const findings = Array.from(caseManager.loadFindings(caseId).values());
+        const auditLogs = await caseManager.getAuditLogs(caseId);
+
+        const exportEnvelope: CaseExportEnvelope = {
+          exportId: `export-${Date.now()}`,
+          caseId,
+          caseName: caseDetail.name,
+          schemaVersion: caseDetail.schemaVersion,
+          exportedAt,
+          exportedAtTimezone,
+          findings,
+          sources,
+          auditCount: auditLogs.length,
+          disclaimer:
+            'This TraceCase export organizes retrievable factual records and reviewed findings. SHA-256 digests verify source byte integrity relative to ingestion. The graph demonstrates documented temporal association and reviewed relationships; it does not establish causality or legal admissibility.',
+        };
+
+        await caseManager.logAudit(caseId, 'export_report', {
+          exportId: exportEnvelope.exportId,
+        });
+        return exportEnvelope;
+      } catch (err: unknown) {
+        return reply.code(500).send({
+          error: 'EXPORT_FAILED',
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.post<{ Params: { caseId: string } }>(
+    '/api/v1/cases/:caseId/backup',
+    async (request, reply) => {
+      const { caseId } = request.params;
+      try {
+        const backup = await caseManager.createBackup(caseId);
+        return backup;
+      } catch (err: unknown) {
+        return reply.code(500).send({
+          error: 'BACKUP_FAILED',
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
   app.post<{
     Params: { caseId: string };
     Body: { backupId: string };
-  }>('/api/v1/cases/:caseId/restore', async (request, reply) => {
-    const { caseId } = request.params;
-    const { backupId } = request.body || {};
-    try {
-      const res = await caseManager.restoreBackup(caseId, backupId);
-      return res;
-    } catch (err: unknown) {
-      return reply.code(500).send({
-        error: 'RESTORE_FAILED',
-        message: err instanceof Error ? err.message : String(err),
-      });
-    }
-  });
+  }>(
+    '/api/v1/cases/:caseId/restore',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['backupId'],
+          properties: {
+            backupId: { type: 'string', pattern: '^backup-\\d+$', maxLength: 50 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { caseId } = request.params;
+      const { backupId } = request.body || {};
+      try {
+        const res = await caseManager.restoreBackup(caseId, backupId);
+        return res;
+      } catch (err: unknown) {
+        return reply.code(500).send({
+          error: 'RESTORE_FAILED',
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
 
   // Hook to cleanly close all stores on server shutdown
   app.addHook('onClose', async () => {

@@ -22,6 +22,8 @@ export interface CaseSummary {
   customerCount: number;
   sourceFileCount: number;
   recordCount: number;
+  /** 'error' means the manifest is corrupted; the case directory still exists */
+  status: 'active' | 'archived' | 'error';
 }
 
 export interface CreateCaseRequest {
@@ -30,9 +32,8 @@ export interface CreateCaseRequest {
 }
 
 export interface CaseDetail extends CaseSummary {
-  dataPath: string;
+  /** dataPath intentionally omitted from API responses to avoid leaking host paths */
   isLocked: boolean;
-  status: 'active' | 'archived' | 'error';
 }
 
 // Domain Entities from Data Model
@@ -84,7 +85,9 @@ export interface ChurnEvent {
 }
 
 // Findings & Evidence Envelope
+// 'edited' means the user modified the generated summary text before accepting
 export type FindingStatus = 'proposed' | 'accepted' | 'edited' | 'rejected';
+export const VALID_FINDING_STATUSES: FindingStatus[] = ['proposed', 'accepted', 'edited', 'rejected'];
 
 export interface Claim {
   text: string;
@@ -110,12 +113,18 @@ export interface EvidenceEnvelope {
 export type SupportedQueryIntent =
   | 'documented_issues_before_churn'
   | 'unresolved_complaint_timeline'
-  | 'repeated_linked_issues';
+  | 'repeated_linked_issues'
+  | 'release_linked_issues'
+  | 'support_resolution_timeline';
 
 export interface AskQuestionRequest {
   intent?: SupportedQueryIntent;
   questionText: string;
   customerId?: string;
+  /** Max number of evidence records to return (default: 50) */
+  limit?: number;
+  /** Offset for paginated results (default: 0) */
+  offset?: number;
 }
 
 export interface QuestionResponse {
@@ -123,6 +132,7 @@ export interface QuestionResponse {
   intent?: SupportedQueryIntent;
   evidenceEnvelope?: EvidenceEnvelope;
   message?: string;
+  total?: number;
 }
 
 // Import Preview & Commit
@@ -166,7 +176,16 @@ export interface AuditLogEntry {
   eventId: string;
   caseId: string;
   timestamp: string;
-  action: 'create_case' | 'seed_demo' | 'import_file' | 'ask_question' | 'review_finding' | 'export_report' | 'backup_case' | 'restore_case' | 'delete_case';
+  action:
+    | 'create_case'
+    | 'seed_demo'
+    | 'import_file'
+    | 'ask_question'
+    | 'review_finding'
+    | 'export_report'
+    | 'backup_case'
+    | 'restore_case'
+    | 'delete_case';
   details: Record<string, unknown>;
 }
 
@@ -177,6 +196,7 @@ export interface CaseExportEnvelope {
   caseName: string;
   schemaVersion: number;
   exportedAt: string;
+  exportedAtTimezone: string;
   findings: EvidenceEnvelope[];
   sources: SourceFile[];
   auditCount: number;
@@ -189,7 +209,6 @@ export interface BackupSummary {
   createdAt: string;
   relateVersion: string;
   schemaVersion: number;
-  backupPath: string;
   verified: boolean;
   nodeCount: number;
   relationshipCount: number;

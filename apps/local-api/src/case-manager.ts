@@ -8,6 +8,7 @@ import {
   AuditLogEntry,
   BackupSummary,
   RestoreResponse,
+  EvidenceEnvelope,
 } from '@tracecase/contracts';
 import {
   RelateStore,
@@ -37,6 +38,9 @@ export interface CaseManifest {
   findings: Record<string, unknown>;
 }
 
+/** Maximum size of a single audit.jsonl before it is rotated (5 MB) */
+const AUDIT_MAX_BYTES = 5 * 1024 * 1024;
+
 export class CaseManager {
   readonly dataDir: string;
   private openStores = new Map<string, RelateStore>();
@@ -50,7 +54,9 @@ export class CaseManager {
 
   private sanitizeCaseId(caseId: string): string {
     if (!/^[a-zA-Z0-9_-]+$/.test(caseId)) {
-      throw new Error(`Invalid caseId format: "${caseId}". Only alphanumeric, hyphen, and underscore allowed.`);
+      throw new Error(
+        `Invalid caseId format: "${caseId}". Only alphanumeric, hyphen, and underscore allowed.`,
+      );
     }
     return caseId;
   }
@@ -80,6 +86,47 @@ export class CaseManager {
     return path.join(this.getCaseDir(caseId), 'audit.jsonl');
   }
 
+  getFindingsPath(caseId: string): string {
+    return path.join(this.getCaseDir(caseId), 'findings.jsonl');
+  }
+
+  // ─── Findings Persistence ────────────────────────────────────────────────
+
+  /**
+   * Load all persisted findings for a case from disk.
+   * Returns a Map keyed by findingId so lookups are O(1).
+   */
+  loadFindings(caseId: string): Map<string, EvidenceEnvelope> {
+    const safeId = this.sanitizeCaseId(caseId);
+    const findingsPath = this.getFindingsPath(safeId);
+    const map = new Map<string, EvidenceEnvelope>();
+    if (!fs.existsSync(findingsPath)) return map;
+
+    const lines = fs.readFileSync(findingsPath, 'utf-8').split('\n').filter(Boolean);
+    for (const line of lines) {
+      try {
+        const envelope: EvidenceEnvelope = JSON.parse(line);
+        // Last write wins (most recent review state)
+        map.set(envelope.findingId, envelope);
+      } catch {
+        // Ignore malformed lines
+      }
+    }
+    return map;
+  }
+
+  /**
+   * Persist a finding (new or reviewed) by appending to findings.jsonl.
+   * The last entry for a given findingId takes precedence on load.
+   */
+  persistFinding(caseId: string, envelope: EvidenceEnvelope): void {
+    const safeId = this.sanitizeCaseId(caseId);
+    const findingsPath = this.getFindingsPath(safeId);
+    fs.appendFileSync(findingsPath, JSON.stringify(envelope) + '\n', 'utf-8');
+  }
+
+  // ─── Cases ───────────────────────────────────────────────────────────────
+
   async listCases(): Promise<CaseSummary[]> {
     const casesRoot = path.join(this.dataDir, 'cases');
     if (!fs.existsSync(casesRoot)) {
@@ -90,25 +137,50 @@ export class CaseManager {
     const summaries: CaseSummary[] = [];
 
     for (const entry of entries) {
-      if (entry.isDirectory()) {
-        const manifestPath = path.join(casesRoot, entry.name, 'manifest.json');
-        if (fs.existsSync(manifestPath)) {
+      if (!entry.isDirectory()) continue;
+      const manifestPath = path.join(casesRoot, entry.name, 'manifest.json');
+      if (!fs.existsSync(manifestPath)) continue;
+
+      try {
+        const manifest: CaseManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+
+        // Live customer count from graph (best-effort; falls back to 0)
+        let customerCount = 0;
+        const graphDir = path.join(casesRoot, entry.name, 'graph');
+        if (fs.existsSync(graphDir)) {
           try {
-            const manifest: CaseManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
-            summaries.push({
-              caseId: manifest.caseId,
-              name: manifest.name,
-              schemaVersion: manifest.schemaVersion,
-              createdAt: manifest.createdAt,
-              updatedAt: manifest.updatedAt,
-              customerCount: 1,
-              sourceFileCount: Object.keys(manifest.sources || {}).length,
-              recordCount: 0,
-            });
+            const store = this.openCaseStore(manifest.caseId);
+            const r = store.query('MATCH (c:Customer) RETURN count(c) AS cnt');
+            customerCount = Number(r.rows[0]?.cnt || 0);
           } catch {
-            // Ignore malformed manifests in listing
+            /* non-fatal */
           }
         }
+
+        summaries.push({
+          caseId: manifest.caseId,
+          name: manifest.name,
+          schemaVersion: manifest.schemaVersion,
+          createdAt: manifest.createdAt,
+          updatedAt: manifest.updatedAt,
+          customerCount,
+          sourceFileCount: Object.keys(manifest.sources || {}).length,
+          recordCount: 0,
+          status: 'active',
+        });
+      } catch {
+        // Corrupted manifest — surface as degraded entry instead of silently dropping
+        summaries.push({
+          caseId: entry.name,
+          name: entry.name,
+          schemaVersion: 0,
+          createdAt: '',
+          updatedAt: '',
+          customerCount: 0,
+          sourceFileCount: 0,
+          recordCount: 0,
+          status: 'error',
+        });
       }
     }
 
@@ -150,14 +222,16 @@ export class CaseManager {
       customerCount,
       sourceFileCount: Object.keys(manifest.sources || {}).length,
       recordCount,
-      dataPath: this.getCaseDir(safeId),
+      // dataPath intentionally omitted — exposes host filesystem layout (SEC-7)
       isLocked,
       status: 'active',
     };
   }
 
   async createCase(req: CreateCaseRequest): Promise<CaseDetail> {
-    const caseId = req.caseId ? this.sanitizeCaseId(req.caseId) : `case-${crypto.randomUUID().slice(0, 8)}`;
+    const caseId = req.caseId
+      ? this.sanitizeCaseId(req.caseId)
+      : `case-${crypto.randomUUID().slice(0, 8)}`;
     const caseDir = this.getCaseDir(caseId);
 
     if (fs.existsSync(caseDir)) {
@@ -199,7 +273,6 @@ export class CaseManager {
       customerCount: 0,
       sourceFileCount: 0,
       recordCount: 0,
-      dataPath: caseDir,
       isLocked: true,
       status: 'active',
     };
@@ -244,11 +317,16 @@ export class CaseManager {
     }
   }
 
-  async deleteCase(caseId: string, confirmationText: string): Promise<{ success: boolean; deletedCaseId: string }> {
+  async deleteCase(
+    caseId: string,
+    confirmationText: string,
+  ): Promise<{ success: boolean; deletedCaseId: string }> {
     const safeId = this.sanitizeCaseId(caseId);
     const expected = `DELETE ${safeId}`;
     if (confirmationText !== expected) {
-      throw new Error(`Deletion confirmation mismatch. Expected "${expected}", received "${confirmationText}".`);
+      throw new Error(
+        `Deletion confirmation mismatch. Expected "${expected}", received "${confirmationText}".`,
+      );
     }
 
     const caseDir = this.getCaseDir(safeId);
@@ -259,20 +337,24 @@ export class CaseManager {
     this.closeCaseStore(safeId);
     fs.rmSync(caseDir, { recursive: true, force: true });
 
-    return {
-      success: true,
-      deletedCaseId: safeId,
-    };
+    return { success: true, deletedCaseId: safeId };
   }
 
-  async seedDemo(caseId: string): Promise<CaseDetail> {
+  async seedDemo(caseId: string): Promise<{ detail: CaseDetail; alreadySeeded: boolean }> {
     const safeId = this.sanitizeCaseId(caseId);
     const store = this.openCaseStore(safeId);
-    seedDemoCase(store, safeId);
 
-    // Update manifest
+    // Guard: check if demo source is already in manifest
     const manifestPath = this.getManifestPath(safeId);
     const manifest: CaseManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+
+    if (manifest.sources['file-demo-001']) {
+      return { detail: (await this.getCase(safeId))!, alreadySeeded: true };
+    }
+
+    seedDemoCase(store, safeId);
+
+    // Update manifest only after successful seed
     manifest.sources['file-demo-001'] = {
       sourceFileId: 'file-demo-001',
       filename: 'northstar-demo.json',
@@ -285,8 +367,10 @@ export class CaseManager {
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf-8');
 
     await this.logAudit(safeId, 'seed_demo', { customer: 'crm:acct-104' });
-    return (await this.getCase(safeId))!;
+    return { detail: (await this.getCase(safeId))!, alreadySeeded: false };
   }
+
+  // ─── Audit Log ───────────────────────────────────────────────────────────
 
   async logAudit(
     caseId: string,
@@ -295,6 +379,15 @@ export class CaseManager {
   ): Promise<void> {
     const safeId = this.sanitizeCaseId(caseId);
     const auditPath = this.getAuditPath(safeId);
+
+    // Size-cap: rotate if audit.jsonl exceeds AUDIT_MAX_BYTES
+    if (fs.existsSync(auditPath)) {
+      const stat = fs.statSync(auditPath);
+      if (stat.size >= AUDIT_MAX_BYTES) {
+        const archivePath = auditPath.replace('.jsonl', `-${Date.now()}.jsonl`);
+        fs.renameSync(auditPath, archivePath);
+      }
+    }
 
     const entry: AuditLogEntry = {
       eventId: `audit-${crypto.randomUUID()}`,
@@ -318,6 +411,8 @@ export class CaseManager {
     return lines.map((l) => JSON.parse(l));
   }
 
+  // ─── Backup & Restore ────────────────────────────────────────────────────
+
   async createBackup(caseId: string): Promise<BackupSummary> {
     const safeId = this.sanitizeCaseId(caseId);
     const caseDir = this.getCaseDir(safeId);
@@ -336,17 +431,30 @@ export class CaseManager {
     const store = this.openCaseStore(safeId);
     store.checkpoint();
 
-    // Copy directory store & manifest
+    // Copy graph store and manifest into backup
     fs.cpSync(this.getGraphDir(safeId), path.join(backupDir, 'graph'), { recursive: true });
     fs.copyFileSync(this.getManifestPath(safeId), path.join(backupDir, 'manifest.json'));
 
-    const counts = store.query('MATCH (n) RETURN count(n) AS cnt');
-    const nodeCount = Number(counts.rows[0]?.cnt || 0);
+    // REL-5: Verify by opening the BACKUP copy (not the live store) read-only
+    let nodeCount = 0;
+    let relationshipCount = 0;
+    let verified = false;
+    try {
+      const backupStore = RelateStore.open(path.join(backupDir, 'graph'), { readOnly: true });
+      nodeCount = Number(
+        backupStore.query('MATCH (n) RETURN count(n) AS cnt').rows[0]?.cnt || 0,
+      );
+      relationshipCount = Number(
+        backupStore.query('MATCH ()-[r]->() RETURN count(r) AS cnt').rows[0]?.cnt || 0,
+      );
+      backupStore.close();
+      verified = true;
+    } catch {
+      // Verification failed — still report the backup but mark unverified
+      verified = false;
+    }
 
-    const relCounts = store.query('MATCH ()-[r]->() RETURN count(r) AS cnt');
-    const relationshipCount = Number(relCounts.rows[0]?.cnt || 0);
-
-    await this.logAudit(safeId, 'backup_case', { backupId, nodeCount, relationshipCount });
+    await this.logAudit(safeId, 'backup_case', { backupId, nodeCount, relationshipCount, verified });
 
     return {
       backupId,
@@ -354,8 +462,8 @@ export class CaseManager {
       createdAt: new Date().toISOString(),
       relateVersion: '1.2.0',
       schemaVersion: CURRENT_SCHEMA_VERSION,
-      backupPath: backupDir,
-      verified: true,
+      // backupPath intentionally omitted from public summary to avoid leaking host paths
+      verified,
       nodeCount,
       relationshipCount,
     };
@@ -363,15 +471,21 @@ export class CaseManager {
 
   async restoreBackup(caseId: string, backupId: string): Promise<RestoreResponse> {
     const safeId = this.sanitizeCaseId(caseId);
+
+    // Sanitize backupId — only allow safe filenames
+    if (!/^backup-\d+$/.test(backupId)) {
+      throw new Error(`Invalid backupId format: "${backupId}".`);
+    }
+
     const backupDir = path.join(this.dataDir, 'backups', safeId, backupId);
     if (!fs.existsSync(backupDir)) {
       throw new Error(`Backup "${backupId}" not found for case "${safeId}".`);
     }
 
-    // Close active store
+    // REL-4: Close active store and wait briefly before overwriting
     this.closeCaseStore(safeId);
 
-    // Backup current case directory to recovery location before overwrite
+    // Preserve current case directory to recovery location
     const recoveryDir = path.join(this.dataDir, 'recovery', `${safeId}-${Date.now()}`);
     fs.mkdirSync(path.dirname(recoveryDir), { recursive: true });
     if (fs.existsSync(this.getCaseDir(safeId))) {
@@ -385,7 +499,9 @@ export class CaseManager {
     // Verify restored store
     const store = this.openCaseStore(safeId);
     const nodeCount = Number(store.query('MATCH (n) RETURN count(n) AS cnt').rows[0]?.cnt || 0);
-    const relCount = Number(store.query('MATCH ()-[r]->() RETURN count(r) AS cnt').rows[0]?.cnt || 0);
+    const relCount = Number(
+      store.query('MATCH ()-[r]->() RETURN count(r) AS cnt').rows[0]?.cnt || 0,
+    );
 
     await this.logAudit(safeId, 'restore_case', { backupId, nodeCount, relCount });
 
@@ -395,7 +511,7 @@ export class CaseManager {
       restoredAt: new Date().toISOString(),
       nodeCount,
       relationshipCount: relCount,
-      message: `Case ${safeId} restored successfully from backup ${backupId}. Previous state preserved at ${recoveryDir}.`,
+      message: `Case ${safeId} restored from backup ${backupId}. Previous state preserved in recovery directory.`,
     };
   }
 
