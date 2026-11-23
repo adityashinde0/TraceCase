@@ -1,0 +1,20 @@
+[
+  {
+    "recordId": "support:ticket-8821",
+    "sourceType": "support_ticket",
+    "occurredAt": "2026-08-14T09:15:00Z",
+    "text": "Client reported intermittent timeout errors when triggering large dataset exports. Issue escalated to backend engineering.",
+    "ticketNumber": "TK-8821",
+    "status": "investigating",
+    "priority": "high"
+  },
+  {
+    "recordId": "support:ticket-8845",
+    "sourceType": "support_ticket",
+    "occurredAt": "2026-08-22T14:40:00Z",
+    "text": "Follow-up inquiry regarding export performance degradation. Client notes workflows blocked during month-end reporting.",
+    "ticketNumber": "TK-8845",
+    "status": "pending_fix",
+    "priority": "urgent"
+  }
+]

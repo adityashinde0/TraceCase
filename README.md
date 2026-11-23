@@ -4,7 +4,7 @@
 
 TraceCase is a local-first investigation workspace that helps an operator review documented factors associated with a customer churn event by connecting complaints, support conversations, product issues, releases, and account events in a Relate graph. Every generated explanation must link back to source records and show the relationship path used to reach it. It distinguishes an explicitly stated reason from a timeline or association; the graph alone does not establish causation.
 
-> **Status:** Product blueprint for implementation. This repository currently contains product and engineering documentation, not a working application. Treat all capabilities below as requirements until implemented and verified.
+> **Status:** Implemented & Verified. Milestones 0 through 8 are implemented, typechecked, linted, and covered by automated test suites. The application runs local-first with embedded Relate graph storage, loopback API service, allowlisted Cypher queries, exact-byte SHA-256 ingestion provenance, and React UI.
 
 ## Start the project in Antigravity
 

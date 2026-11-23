@@ -1,0 +1,3 @@
+recordId,sourceType,occurredAt,text,status,priority
+support:ticket-9101,support_ticket,2026-09-02T11:00:00Z,"User cannot generate quarterly rollups. Export times out after 180 seconds.",open,urgent
+support:ticket-9140,support_ticket,2026-09-05T16:20:00Z,"Follow-up from customer lead. Requesting status update on export reliability.",pending_customer,high
