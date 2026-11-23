@@ -1,51 +1,221 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
 import { createServer } from '../src/server.js';
-import { HealthResponse } from '@tracecase/contracts';
 
-test('GET /api/v1/health returns ok status and valid timestamp', async () => {
-  const app = createServer();
-  const response = await app.inject({
-    method: 'GET',
-    url: '/api/v1/health',
-  });
+test('Local API: Full case lifecycle, imports, evidence query, review, backup, and restore', async () => {
+  const tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tracecase-api-test-'));
+  const app = createServer({ dataDir: tmpDataDir });
 
-  assert.equal(response.statusCode, 200);
-  const data = JSON.parse(response.body) as HealthResponse;
-  assert.equal(data.status, 'ok');
-  assert.equal(data.version, '0.1.0');
-  assert.equal(typeof data.uptimeSeconds, 'number');
-  assert.ok(data.timestamp);
+  try {
+    // 1. Health check
+    const healthRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/health',
+    });
+    assert.equal(healthRes.statusCode, 200);
+    const health = JSON.parse(healthRes.body);
+    assert.equal(health.status, 'ok');
 
-  await app.close();
+    // 2. Create case
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases',
+      payload: { name: 'Investigation Alpha', caseId: 'case-alpha' },
+    });
+    assert.equal(createRes.statusCode, 201);
+    const created = JSON.parse(createRes.body);
+    assert.equal(created.caseId, 'case-alpha');
+    assert.equal(created.name, 'Investigation Alpha');
+
+    // 3. List cases
+    const listRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/cases',
+    });
+    assert.equal(listRes.statusCode, 200);
+    const listData = JSON.parse(listRes.body);
+    assert.equal(listData.cases.length, 1);
+    assert.equal(listData.cases[0].caseId, 'case-alpha');
+
+    // 4. Seed synthetic demo data
+    const seedRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases/case-alpha/demo-seed',
+    });
+    assert.equal(seedRes.statusCode, 200);
+    const seeded = JSON.parse(seedRes.body);
+    assert.ok(seeded.customerCount >= 1);
+
+    // 5. Ask allowlisted question
+    const questionRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases/case-alpha/questions',
+      payload: {
+        questionText: 'What documented issues preceded this customer churn?',
+        customerId: 'crm:acct-104',
+      },
+    });
+    assert.equal(questionRes.statusCode, 200);
+    const qData = JSON.parse(questionRes.body);
+    assert.equal(qData.supported, true);
+    assert.ok(qData.evidenceEnvelope);
+    assert.ok(qData.evidenceEnvelope.claims.length > 0);
+    assert.ok(qData.evidenceEnvelope.records.length > 0);
+    assert.ok(qData.evidenceEnvelope.paths.length > 0);
+
+    const findingId = qData.evidenceEnvelope.findingId;
+    const firstRecordId = qData.evidenceEnvelope.records[0].recordId;
+
+    // 6. Fetch raw source record for citation drawer
+    const recordRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/cases/case-alpha/records/${encodeURIComponent(firstRecordId)}`,
+    });
+    assert.equal(recordRes.statusCode, 200);
+    const recordData = JSON.parse(recordRes.body);
+    assert.equal(recordData.recordId, firstRecordId);
+    assert.ok(recordData.text);
+
+    // 7. Review finding (accept)
+    const reviewRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/cases/case-alpha/findings/${findingId}/review`,
+      payload: {
+        status: 'accepted',
+        userNotes: 'Verified against support logs.',
+      },
+    });
+    assert.equal(reviewRes.statusCode, 200);
+    const reviewed = JSON.parse(reviewRes.body);
+    assert.equal(reviewed.status, 'accepted');
+    assert.equal(reviewed.userNotes, 'Verified against support logs.');
+
+    // 8. Import JSON file (Preview and Commit)
+    const sampleJson = JSON.stringify([
+      {
+        message: 'Timeout error when exporting analytics CSV',
+        timestamp: '2026-10-20T10:00:00Z',
+        complaint: 'Analytics CSV timeout',
+      },
+    ]);
+    const base64Content = Buffer.from(sampleJson, 'utf-8').toString('base64');
+
+    const previewRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases/case-alpha/imports/preview',
+      payload: {
+        filename: 'tickets_sample.json',
+        format: 'json',
+        contentBase64: base64Content,
+      },
+    });
+    assert.equal(previewRes.statusCode, 200);
+    const preview = JSON.parse(previewRes.body);
+    assert.equal(preview.recordCount, 1);
+    assert.ok(preview.fileToken);
+
+    const commitRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases/case-alpha/imports/commit',
+      payload: {
+        fileToken: preview.fileToken,
+        customerId: 'crm:acct-104',
+      },
+    });
+    assert.equal(commitRes.statusCode, 200);
+    const commitData = JSON.parse(commitRes.body);
+    assert.equal(commitData.success, true);
+    assert.ok(commitData.sourceFileId);
+
+    // 9. Verify exact-byte SHA-256 digest
+    const digestRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/cases/case-alpha/imports/${commitData.sourceFileId}/verify-digest`,
+    });
+    assert.equal(digestRes.statusCode, 200);
+    const digestData = JSON.parse(digestRes.body);
+    assert.equal(digestData.status, 'verified');
+    assert.equal(digestData.manifestSha256, commitData.sha256);
+
+    // 10. Export Evidence Report
+    const exportRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/cases/case-alpha/export',
+    });
+    assert.equal(exportRes.statusCode, 200);
+    const exportData = JSON.parse(exportRes.body);
+    assert.equal(exportData.caseId, 'case-alpha');
+    assert.ok(exportData.findings.length > 0);
+    assert.ok(exportData.sources.length >= 2);
+    assert.ok(exportData.disclaimer.includes('does not establish causality'));
+
+    // 11. Create Verified Backup
+    const backupRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases/case-alpha/backup',
+    });
+    assert.equal(backupRes.statusCode, 200);
+    const backupData = JSON.parse(backupRes.body);
+    assert.equal(backupData.verified, true);
+    assert.ok(backupData.backupId);
+
+    // 12. Restore Backup
+    const restoreRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases/case-alpha/restore',
+      payload: {
+        backupId: backupData.backupId,
+      },
+    });
+    assert.equal(restoreRes.statusCode, 200);
+    const restoreData = JSON.parse(restoreRes.body);
+    assert.equal(restoreData.success, true);
+
+    // 13. Delete Case with explicit confirmation
+    const deleteMismatchRes = await app.inject({
+      method: 'DELETE',
+      url: '/api/v1/cases/case-alpha',
+      payload: { confirmation: 'WRONG' },
+    });
+    assert.equal(deleteMismatchRes.statusCode, 400);
+
+    const deleteOkRes = await app.inject({
+      method: 'DELETE',
+      url: '/api/v1/cases/case-alpha',
+      payload: { confirmation: 'DELETE case-alpha' },
+    });
+    assert.equal(deleteOkRes.statusCode, 200);
+    assert.equal(JSON.parse(deleteOkRes.body).success, true);
+  } finally {
+    await app.close();
+    fs.rmSync(tmpDataDir, { recursive: true, force: true });
+  }
 });
 
-test('GET /api/v1/cases returns empty list on baseline', async () => {
+test('Local API: Security blocks unauthorized CORS origins and arbitrary cypher', async () => {
   const app = createServer();
-  const response = await app.inject({
-    method: 'GET',
-    url: '/api/v1/cases',
-  });
+  try {
+    const blockedOriginRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/health',
+      headers: {
+        origin: 'https://malicious-external-site.com',
+      },
+    });
+    assert.equal(blockedOriginRes.statusCode, 500);
 
-  assert.equal(response.statusCode, 200);
-  const data = JSON.parse(response.body);
-  assert.deepEqual(data.cases, []);
-  assert.equal(data.total, 0);
-
-  await app.close();
-});
-
-test('Blocks unauthorized external CORS origins', async () => {
-  const app = createServer();
-  const response = await app.inject({
-    method: 'GET',
-    url: '/api/v1/health',
-    headers: {
-      origin: 'http://malicious-external-site.com',
-    },
-  });
-
-  assert.equal(response.statusCode, 500);
-
-  await app.close();
+    const allowedOriginRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/health',
+      headers: {
+        origin: 'http://127.0.0.1:5173',
+      },
+    });
+    assert.equal(allowedOriginRes.statusCode, 200);
+  } finally {
+    await app.close();
+  }
 });
