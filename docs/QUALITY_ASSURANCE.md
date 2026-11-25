@@ -1,119 +1,93 @@
 # Quality Assurance and Evaluation Plan
 
-**Status:** Verification plan for implementation  
-**Last reviewed:** 2026-11-20
+**Status:** Implemented backend unit/integration suite + ongoing verification plan  
+**Last reviewed:** 2026-11-25
 
 ## 1. Quality goals
 
-TraceCase is useful only if its graph relationships are correct, evidence references resolve, privacy boundaries hold, and users can reproduce the result. Verification must cover the application around Relate as well as the Relate queries themselves.
+TraceCase is reliable only when graph relationships are accurate, evidence citations resolve to real `SourceRecord`s, privacy boundaries hold, and builds/tests are reproducible. No synthetic evaluation establishes legal suitability or enterprise security; organizational review remains a separate gate.
 
-No synthetic evaluation can prove legal suitability or enterprise security. This plan supports product quality; organizational review remains a separate release gate.
+## 2. Implemented verification commands and coverage (v0.1)
 
-## 2. Test environments and data
+Run from the repository root:
 
-- Use synthetic, version-controlled fixtures only.
-- Pin the Relate Node package and CLI to a compatible release in the lockfile and developer setup.
-- Use temporary Relate directory stores for integration tests; never open a developer's real case store from automated checks.
-- Do not include real messages, customer data, API credentials, or private source files in test snapshots.
-- Tests must be deterministic. Freeze clocks and generated IDs when output comparison depends on them.
-- Integration and end-to-end checks must clean up only their own temporary directories.
+```bash
+npm run typecheck   # tsc --noEmit across all 4 workspaces
+npm run lint        # ESLint across {apps,packages}/**/*.{ts,tsx}
+npm run build       # tsc / Vite production builds across all 4 workspaces
+npm test            # tsx --test suites in @tracecase/graph and @tracecase/local-api
+```
 
-## 3. Verification layers
+### Automated test suites present in v0.1
 
-### Unit checks
+| Workspace | Test File | Verified Scope |
+|---|---|---|
+| `@tracecase/graph` | `packages/graph/test/relate-spike.test.ts` | `:memory:` queries, directory-store persistence across reopen, transaction commit/rollback, single-writer lock error, malformed Cypher error, missing read-only store error |
+| `@tracecase/graph` | `packages/graph/test/relate-schema-demo.test.ts` | Schema init, deterministic Northstar demo seed, idempotence, intent matching/rejection, evidence-grounded `EvidenceEnvelope`, honest no-evidence envelope, `resetCaseData()` |
+| `@tracecase/local-api` | `apps/local-api/test/server.test.ts` | Health, case create/list, demo seed, question query, citation record lookup, finding review (`accepted` + `userNotes`), JSON import preview/commit, SHA-256 digest verify, JSON export, directory-store backup/restore, `DELETE <caseId>` confirmation, strict CORS (`5173` allowed, external origin blocked) |
+| `@tracecase/local-api` | `apps/local-api/test/ai-adapter.test.ts` | Default-disabled `AiAdapter`, normalized prompt-injection refusal, grounded claim counting, non-causality warning |
 
-- CSV/JSON validation, field mapping, normalization, stable ID generation, duplicate detection, and digest calculation.
-- Intent matching and rejection behavior.
-- Evidence-envelope construction, citation mapping, uncertainty wording, and report formatting.
-- Input validation for case IDs, record IDs, file sizes, content types, and configuration.
+### Coverage not yet automated in v0.1
 
-### Relate integration checks
+- **`@tracecase/web`:** No automated UI unit/component or browser E2E test script exists yet (`apps/web/package.json` has `dev`, `build`, `preview`, `typecheck` only).
+- **`.rl` clone/restore tests:** Not automated (CLI `.rl` export is not yet implemented).
+- **Schema migration tests:** Not automated (`CURRENT_SCHEMA_VERSION = 1` only; no v2 migration exists yet).
+- **Laptop performance benchmarks:** Not automated or baselined across varying dataset sizes.
+- **Relate CLI version pinning:** `@relate/relate@1.2.0` is pinned in `packages/graph/package.json` and `package-lock.json`, while the standalone Relate CLI binary is not installed or pinned by the repo.
 
-Run against the exact Relate release selected by the project:
+## 3. Test environments and data
 
-- Create and query the schema with parameterized Cypher.
-- Verify graph paths, returned source IDs, transaction behavior, result graph extraction, and counts.
-- Reopen a directory store after process restart and confirm data is durable.
-- Verify idempotent imports and versioned schema migration on a copied test store.
-- Confirm a second writer is handled as a visible lock condition.
-- Clone a directory store to `.rl`, open the clone read-only, and verify key node/relationship counts and a representative evidence query.
-- Restore from a clone into a fresh path; compare essential results.
-- Record any Cypher or platform incompatibilities and do not assume Neo4j Server parity.
+- Use synthetic, version-controlled fixtures only (`NORTHSTAR_DEMO_DATA`, `fixtures/sample_support_tickets.{csv,json}`).
+- Use temporary directories (`os.tmpdir()`) for automated tests; never open a user's real case store during checks. *(Note: the second CORS test in `apps/local-api/test/server.test.ts` instantiates `createServer()` with default `dataDir`, so clean up any test `data/` directory if run in a clean checkout.)*
+- Never commit real customer messages, API credentials, or local case stores.
 
-### API and service checks
+## 4. Verification layers (implemented vs. planned)
 
-- Validate request and response contracts, authorization boundary (when added), error mapping, and case isolation.
-- Check loopback binding and reject unapproved origins.
-- Confirm the service rejects arbitrary Cypher, arbitrary local file paths, path traversal, oversized input, and unsupported formats.
-- Verify the default application emits no source text in logs and performs no external model or analytics request.
+### Unit & Relate integration checks (**implemented in `packages/graph` & `apps/local-api`**)
 
-### UI and end-to-end checks
+- Parameterized Cypher execution, `result.graph()` extraction, transaction rollback, and directory-store persistence across reopen.
+- Single-writer store locking (`RelateError` / `STORE_LOCKED`).
+- Intent matching and unsupported-question rejection (`matchQuestionIntent`).
+- JSON import preview/commit, `10 MB` limit, `fileToken` staging, SHA-256 verification, and `CaseExportEnvelope` generation.
+- Directory-store backup read-only count verification and restore recovery snapshot.
 
-- Fresh setup → create case → load synthetic data → ask supported question → open citation → review finding → export → restart → reopen case.
-- No-evidence and contradictory-evidence states.
-- Malformed import, duplicate import, locked case, missing source file, and unavailable Relate error states.
-- Keyboard-only core flow, screen-reader labels, visible focus, semantic headings, and non-color evidence indicators.
-- Confirm source content is rendered as text and cannot execute HTML or script.
+### Planned / manual checks (not yet automated)
 
-## 4. Acceptance scenarios
+- CSV edge-case unit suite (malformed quotes, BOM, encoding errors, oversized payloads).
+- Dedicated contradictory-evidence fixture and evaluation test.
+- `.rl` export via `relate clone`, read-only `.rl` inspection, and fresh-path `.rl` restore.
+- Versioned schema migration tests on copied stores.
+- Browser E2E and accessibility verification (keyboard navigation, visible focus, screen-reader labels, non-color indicators, XSS-safe rendering of imported text).
+- Network-egress verification (including self-hosted fonts in `apps/web/src/index.css` before claiming zero online browser egress).
 
-| Scenario | Expected behavior |
-|---|---|
-| Complaint is linked to an open issue before churn | Answer states that records show the complaint, reviewed issue link, issue status, and timeline; citations open the source records |
-| Churn event has an explicit stated reason in a source | Answer attributes the reason to that source and links it; it does not generalize beyond the source |
-| Records show timing but no explicit causal statement | Answer describes the association and explicitly avoids saying the issue caused churn |
-| No matching evidence exists | Return a clear no-evidence result; do not infer an explanation |
-| Two records contradict each other | Show both records and state the conflict; do not silently select one |
-| User asks an unsupported question | Explain the supported question types and do not run an unreviewed query |
-| Source file changes after import | Recomputed SHA-256 differs; report integrity mismatch without claiming who changed it or when |
-| Duplicate source is imported | Detect duplicate or changed input and require the documented idempotent/update path |
-| Source contains HTML/script or prompt-like instructions | Display safely as source text; treat it as data, not an application instruction |
-| Optional external model is not configured | Core workflow remains usable and makes no model call |
+## 5. Acceptance scenarios
 
-## 5. Evidence-answer evaluation
+| Scenario | Expected behavior | v0.1 Status |
+|---|---|---|
+| Complaint linked to open issue before churn | Returns timeline, reviewed link, issue status, and clickable citations | Automated (`relate-schema-demo`, `server.test.ts`) + UI |
+| Churn event has no stated reason | States `Not provided` and avoids inventing causation | Automated + UI |
+| No matching evidence exists | Returns clear no-evidence envelope (`records: []`) | Automated (`relate-schema-demo.test.ts`) |
+| Two records contradict each other | Show both records and state conflict explicitly | **Planned** (no dedicated conflict fixture yet) |
+| User asks unsupported question | Declines cleanly without running Cypher | Automated (`relate-schema-demo.test.ts`) |
+| Source file bytes change after import | `verify-digest` reports `mismatch` without claiming who/when | Implemented (`importer.ts`); mismatch case manual |
+| Duplicate source is imported | SHA-256 match triggers warning in preview | Implemented (`importer.ts`); manual E2E |
+| Source contains script/prompt-like text | Rendered as plain text in React; `AiAdapter` filters injections | Implemented (`App.tsx`, `ai-adapter.test.ts`) |
+| External model not configured | Core workflow works with zero model calls | Automated (`ai-adapter.test.ts`, `server.test.ts`) |
 
-Build a labeled synthetic evaluation set for each supported investigation intent. For each expected answer, record:
+## 6. Evidence-answer groundedness criteria
 
-- Required factual claims.
-- Required supporting `recordId` values and graph paths.
-- Whether the evidence states an explicit cause, a reported reason, a temporal relation, or only a reviewed association.
-- Expected no-evidence or conflict behavior.
+1. Every factual claim in an `EvidenceEnvelope` maps to at least one returned `recordId`.
+2. Every citation ID resolves to a record in the active case.
+3. Non-causality and SHA-256 limitations appear in every evidence envelope and export.
+4. No numeric confidence percentage is invented or displayed.
 
-Required quality conditions before release:
+## 7. Performance and resource checks (planned)
 
-- Every factual claim in deterministic answers maps to at least one returned source record.
-- Every citation ID resolves to a record in the active case.
-- Unsupported claims are absent in the labeled evaluation set.
-- Causal language appears only when the cited source explicitly supports it.
-- No-evidence and conflicting-evidence cases are represented in the UI and export.
-
-Do not convert these criteria into a confidence percentage. If a future language model changes answer generation, rerun the same groundedness evaluation and add prompt-injection, refusal, data-minimization, and external-call checks before enabling it.
-
-## 6. Security and privacy verification
-
-- Confirm no secrets or case data are committed.
-- Inspect network activity in default mode to verify there are no source-data or model-provider calls.
-- Test malicious filenames, path traversal patterns, oversized records, invalid encodings, and malformed data.
-- Test query parameter boundaries and confirm natural-language input cannot alter query structure.
-- Verify logging and crash reports omit source text and credentials.
-- Review dependency licenses and known vulnerabilities before packaging.
-- Ensure public demo content and visuals use only the synthetic fixture.
-
-## 7. Performance and resource checks
-
-- Establish repeatable laptop baseline for demo load, import, supported queries, graph rendering, and export.
-- Measure CPU, memory, graph size, and temporary disk usage at increasing synthetic dataset sizes.
-- Enforce documented input and result limits; avoid publishing scale claims from one demo run.
-- Use the initial product target in `PRODUCT_REQUIREMENTS.md` as a hypothesis, then update it based on measured representative results.
+Establish repeatable laptop baselines for demo load, import, queries, graph rendering, and export at increasing synthetic dataset sizes before publishing scale claims. Use the target in [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) as an initial hypothesis to be measured.
 
 ## 8. Release evidence
 
-For each release candidate, keep a short verification record containing:
-
-- Application version, supported OS, Node version, Relate package version, and Relate CLI version.
-- Exact commands used for setup and checks.
-- Passed, failed, skipped, and not-run checks.
-- Backup and restore verification result.
-- Known issues, limitations, and data-handling notes.
-
-Never claim a test passed if it was not executed on the documented environment. Do not use the presence of a test file as evidence that behavior was verified.
+For any release candidate, record:
+- Application version (`0.1.0`), OS, Node.js version, npm version, and `@relate/relate` version (`1.2.0`).
+- Exact commands executed (`npm run typecheck`, `npm run lint`, `npm run build`, `npm test`) and their pass/fail results.
+- Manual UI/E2E and backup/restore checks performed, plus unautomated/skipped items and known limitations.

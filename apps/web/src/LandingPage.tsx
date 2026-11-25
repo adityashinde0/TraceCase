@@ -100,8 +100,8 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
     },
     {
       q: 'Find repeated linked issues across accounts',
-      target: 'Entire Case: Cross-Account Correlation',
-      finding: 'Identified bug:export-oom linked across 4 distinct enterprise accounts undergoing churn review.',
+      target: 'Entire Case: Cross-Account Linkage',
+      finding: 'Identified bug:export-oom linked across 4 synthetic accounts undergoing churn review.',
       path: [
         { label: 'Product Bug', name: 'Memory leak in export worker', id: 'bug:export-oom', type: 'issue' },
         { label: 'Release', name: 'v2.4.1 (Introduced bug)', id: 'rel:v2.4.1', type: 'release' },
@@ -143,8 +143,8 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
     },
     {
       id: 'sha',
-      title: 'Provenance Guard: SHA-256 Padlock',
-      desc: 'Guarantees the record matches the exact bytes hashed at ingestion. No silent alterations.',
+      title: 'Provenance Guard: SHA-256 Digest',
+      desc: 'Compares retained file bytes against the digest recorded at ingestion to detect drift; does not establish legal admissibility.',
       left: '78%',
       top: '70%',
       color: '#64748b',
@@ -223,7 +223,7 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
             <div className="tc-hero-kicker">TraceCase</div>
             <h1 className="tc-hero-title">
               Trace the Churn.<br />
-              Prove the Cause.
+              Cite the Evidence.
             </h1>
             <p className="tc-hero-subtitle">
               Local-first graph investigation connecting support tickets, bugs, and cancellation logs.
@@ -458,7 +458,7 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
               </div>
               <h3 className="tc-feat-title">Human-in-the-Loop Audit</h3>
               <p className="tc-feat-text">
-                Findings are initially marked <code>proposed</code>. Human operators review citations, annotate notes, and accept or reject conclusions with immutable case logs.
+                Findings are initially marked <code>proposed</code>. Human operators review citations, annotate notes, and accept or reject conclusions with append-only local audit logs.
               </p>
               <div className="tc-feat-tag">Auditable Evidence Envelopes</div>
             </div>
@@ -480,7 +480,7 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
               <div className="tc-usecase-role">Customer Success & Support Leads</div>
               <h3 className="tc-usecase-heading">Post-Churn Attribution</h3>
               <p className="tc-usecase-p">
-                When a key account leaves, connect Zendesk/Freshdesk transcripts, Intercom messages, and SLA breaches into an indisputable timeline for executive post-mortems.
+                When a key account leaves, connect support transcripts, issue logs, and cancellation events into an evidence-linked timeline for internal post-mortems.
               </p>
               <ul className="tc-usecase-list">
                 <li><IconCheck size={14} className="tc-list-check" /> Reconstruct complete ticket histories across disconnected channels</li>
@@ -503,15 +503,15 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
             </div>
 
             <div className="tc-usecase-box">
-              <div className="tc-usecase-role">Security & Compliance Officers</div>
-              <h3 className="tc-usecase-heading">Air-Gapped Privacy</h3>
+              <div className="tc-usecase-role">Security & Privacy Reviewers</div>
+              <h3 className="tc-usecase-heading">Local-First Processing</h3>
               <p className="tc-usecase-p">
-                Investigate sensitive customer accounts without transferring PII, proprietary logs, or support transcripts to external cloud LLM providers.
+                Investigate customer accounts locally by default without transferring support transcripts or source logs to external cloud LLM providers.
               </p>
               <ul className="tc-usecase-list">
-                <li><IconCheck size={14} className="tc-list-check" /> 100% local execution on loopback (127.0.0.1)</li>
-                <li><IconCheck size={14} className="tc-list-check" /> Full case directory encryption and portable .rl backup export</li>
-                <li><IconCheck size={14} className="tc-list-check" /> Audit logging of every query, view, and operator acceptance</li>
+                <li><IconCheck size={14} className="tc-list-check" /> Local loopback execution by default (127.0.0.1)</li>
+                <li><IconCheck size={14} className="tc-list-check" /> Per-case Relate directory stores and verified backup snapshots</li>
+                <li><IconCheck size={14} className="tc-list-check" /> Local JSONL audit logging of queries, reviews, and exports</li>
               </ul>
             </div>
           </div>
@@ -530,17 +530,18 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
           <div className="tc-schema-card">
             <div className="tc-schema-header">
               <span className="tc-code-pill">Relate Cypher Schema</span>
-              <span>Local Store: <code>cases/&lt;caseId&gt;/relate.db</code></span>
+              <span>Local Store: <code>data/cases/&lt;caseId&gt;/graph/</code></span>
             </div>
             <pre className="tc-schema-code">
 {`// TraceCase Core Relate Graph Pattern
-(:Customer {id, name, tier})
-  -[:FILED]-> (:Complaint {id, severity, channel})
-  -[:DOCUMENTED_IN]-> (:SourceRecord {id, filename, sha256, text})
-  -[:CORRELATED_WITH]-> (:ProductIssue {id, bugCode, status})
-  -[:INTRODUCED_IN]-> (:Release {tag, releaseDate})
-  -[:PRECEDED]-> (:ChurnEvent {id, effectiveDate, statedReason})
-  <-[:EXPLAINS]- (:Finding {id, status, explanation})`}
+(:Customer {customerId, displayName, sourceSystem})
+  -[:RAISED]-> (:Complaint {complaintId, summary, category})
+  -[:SUPPORTED_BY]-> (:SourceRecord {recordId, sourceType, text})
+(:Complaint)
+  -[:TRACKED_AS]-> (:ProductIssue {issueId, title, status})
+  -[:INTRODUCED_IN]-> (:Release {releaseId, version, releasedAt})
+(:Customer)
+  -[:EXPERIENCED]-> (:ChurnEvent {churnEventId, occurredAt, statedReason})`}
             </pre>
             <div className="tc-schema-footer">
               <button className="tc-btn-primary" onClick={() => onStartInvestigating()}>
@@ -550,30 +551,30 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
           </div>
         </section>
 
-        {/* Pricing & Deployment Section */}
+        {/* Deployment & Roadmap Section */}
         <section id="pricing-section" className="tc-pricing-section">
           <div className="tc-section-header">
-            <span className="tc-badge-subtle">Deployment Tiers</span>
-            <h2 className="tc-section-title">Transparent & Local-First</h2>
+            <span className="tc-badge-subtle">Scope & Roadmap</span>
+            <h2 className="tc-section-title">Local-First v0.1 & Planned Work</h2>
             <p className="tc-section-desc">
-              Run TraceCase locally without subscription fees or configure air-gapped team deployments.
+              Run TraceCase locally without subscription fees or external API keys; multi-user team capabilities remain planned.
             </p>
           </div>
 
           <div className="tc-pricing-grid">
             <div className="tc-pricing-card">
               <div className="tc-tier-header">
-                <h3 className="tc-tier-title">Local Community</h3>
-                <div className="tc-tier-price">$0 <span>/ forever</span></div>
-                <p className="tc-tier-desc">Fully featured local desktop deployment for single investigators.</p>
+                <h3 className="tc-tier-title">Local v0.1 (Implemented)</h3>
+                <div className="tc-tier-price">$0 <span>/ Apache-2.0</span></div>
+                <p className="tc-tier-desc">Single-user local investigation workspace running on loopback.</p>
               </div>
               <ul className="tc-tier-features">
-                <li><IconCheck size={14} className="tc-list-check" /> Unlimited local investigation cases</li>
-                <li><IconCheck size={14} className="tc-list-check" /> Embedded Relate graph database</li>
-                <li><IconCheck size={14} className="tc-list-check" /> SHA-256 cryptographic provenance</li>
-                <li><IconCheck size={14} className="tc-list-check" /> Allowlisted Cypher query engine</li>
-                <li><IconCheck size={14} className="tc-list-check" /> JSON report and .rl graph backup export</li>
-                <li><IconCheck size={14} className="tc-list-check" /> 100% loopback privacy (no cloud egress)</li>
+                <li><IconCheck size={14} className="tc-list-check" /> Per-case Relate directory stores</li>
+                <li><IconCheck size={14} className="tc-list-check" /> JSON & CSV import preview with SHA-256 digests</li>
+                <li><IconCheck size={14} className="tc-list-check" /> 5 allowlisted parameterized Cypher intents</li>
+                <li><IconCheck size={14} className="tc-list-check" /> Human finding review (<code>proposed</code>, <code>accepted</code>, <code>edited</code>, <code>rejected</code>)</li>
+                <li><IconCheck size={14} className="tc-list-check" /> Machine-readable JSON report & directory backup/restore</li>
+                <li><IconCheck size={14} className="tc-list-check" /> Local-first execution with no outbound AI calls by default</li>
               </ul>
               <button className="tc-btn-secondary" style={{ width: '100%' }} onClick={() => onStartInvestigating()}>
                 Start Investigating Now
@@ -581,22 +582,22 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
             </div>
 
             <div className="tc-pricing-card tc-tier-featured">
-              <div className="tc-featured-ribbon">AIR-GAPPED TEAM</div>
+              <div className="tc-featured-ribbon">PLANNED ROADMAP</div>
               <div className="tc-tier-header">
-                <h3 className="tc-tier-title">Enterprise Air-Gapped</h3>
-                <div className="tc-tier-price">Custom <span>/ deployment</span></div>
-                <p className="tc-tier-desc">For regulated institutions requiring managed vaults and multi-operator audit.</p>
+                <h3 className="tc-tier-title">Post-v0.1 Team Roadmap</h3>
+                <div className="tc-tier-price">Planned <span>/ future scope</span></div>
+                <p className="tc-tier-desc">Deferred capabilities not yet implemented or validated in v0.1.</p>
               </div>
               <ul className="tc-tier-features">
-                <li><IconCheck size={14} className="tc-list-check" /> All Local Community features</li>
-                <li><IconCheck size={14} className="tc-list-check" /> Multi-seat case locking & role permissions</li>
-                <li><IconCheck size={14} className="tc-list-check" /> Hardware security module (HSM) signing</li>
-                <li><IconCheck size={14} className="tc-list-check" /> Automated Jira & Zendesk sync adapters</li>
-                <li><IconCheck size={14} className="tc-list-check" /> Formal SOC2 / HIPAA evidence export</li>
-                <li><IconCheck size={14} className="tc-list-check" /> Dedicated deployment engineer</li>
+                <li><IconCheck size={14} className="tc-list-check" /> Portable single-file <code>.rl</code> export/import workflow</li>
+                <li><IconCheck size={14} className="tc-list-check" /> Printable HTML/PDF report formatting & redaction preview</li>
+                <li><IconCheck size={14} className="tc-list-check" /> External connector adapters (CRM, issue tracker, support)</li>
+                <li><IconCheck size={14} className="tc-list-check" /> Authentication, RBAC, and tenant isolation controls</li>
+                <li><IconCheck size={14} className="tc-list-check" /> Application-level encryption-at-rest evaluation</li>
+                <li><IconCheck size={14} className="tc-list-check" /> Browser UI end-to-end test suite</li>
               </ul>
-              <button className="tc-btn-primary" style={{ width: '100%' }} onClick={() => setActiveModal('demo')}>
-                Request Enterprise Demo
+              <button className="tc-btn-primary" style={{ width: '100%' }} onClick={() => onOpenSandbox()}>
+                Explore v0.1 Synthetic Demo
               </button>
             </div>
           </div>
@@ -604,7 +605,7 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
 
         {/* Bottom CTA Banner */}
         <section className="tc-cta-banner">
-          <h2 className="tc-cta-title">Ready to Prove the Real Causes of Churn?</h2>
+          <h2 className="tc-cta-title">Ready to Investigate Documented Churn Factors?</h2>
           <p className="tc-cta-subtitle">
             Open the synthetic Northstar Labs demo case in under 2 seconds. No credit card or API keys required.
           </p>
@@ -675,9 +676,9 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
               <input type="email" placeholder="investigator@company.com" className="tc-modal-input" />
               <label>Investigation Focus:</label>
               <select className="tc-modal-input">
-                <option>Enterprise B2B Churn Analysis</option>
-                <option>Product & Bug Regression Forensics</option>
-                <option>Air-Gapped Data Privacy & Compliance</option>
+                <option>B2B Churn Investigation</option>
+                <option>Product & Bug Regression Review</option>
+                <option>Local-First Data Handling</option>
               </select>
             </div>
             <div className="tc-modal-footer">

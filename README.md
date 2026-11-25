@@ -2,95 +2,150 @@
 
 **Evidence-linked customer churn investigations, powered by connected context.**
 
-TraceCase is a local-first investigation workspace that helps an operator review documented factors associated with a customer churn event by connecting complaints, support conversations, product issues, releases, and account events in a Relate graph. Every generated explanation must link back to source records and show the relationship path used to reach it. It distinguishes an explicitly stated reason from a timeline or association; the graph alone does not establish causation.
+TraceCase is a local-first investigation workspace that helps customer-success, support, and product operators review documented factors associated with a customer churn event. It connects complaints, support records, product issues, and account cancellation events inside an embedded [Relate](https://github.com/relatedb/relate) (`@relate/relate@1.2.0`) graph database, surfaces exact graph paths and source citations, and separates explicitly stated churn reasons from temporal associations.
 
-> **Status:** Implemented & Verified. Milestones 0 through 8 are implemented, typechecked, linted, and covered by automated test suites. The application runs local-first with embedded Relate graph storage, loopback API service, allowlisted Cypher queries, exact-byte SHA-256 ingestion provenance, and React UI.
+> **Status (v0.1):** Local-first TypeScript monorepo implemented across four workspace packages (`@tracecase/contracts`, `@tracecase/graph`, `@tracecase/local-api`, `@tracecase/web`). Core case management, deterministic CSV/JSON import with SHA-256 byte-integrity digests, 5 allowlisted parameterized Cypher intents, persisted finding review (`findings.jsonl`), JSON report export, verified directory-store backup/restore, and the dual-mode React UI are implemented. Portable `.rl` CLI cloning, automated schema migrations, PDF/HTML exports, and interactive column-mapping UI remain planned.
 
-## Start the project in Antigravity
+---
 
-1. Copy the entire `TraceCase` folder to the location where you want to build the application.
-2. Open that copied folder as the Antigravity workspace (the folder containing this file and `AGENTS.md`).
-3. Start with the workspace instructions in [`AGENTS.md`](AGENTS.md), then use the first prompt in [`docs/ANTIGRAVITY_GUIDE.md`](docs/ANTIGRAVITY_GUIDE.md).
-4. Ask Antigravity to begin with Milestone 0 and the Relate integration spike in [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md). Ask it to verify current official APIs and to report the proposed structure before building the first vertical slice.
+## Key Capabilities (v0.1)
 
-Antigravity automatically discovers a workspace-root `AGENTS.md` as a persistent rule file. Its active instructions and file discovery can vary by workspace setup, so confirm Antigravity has opened the copied folder as the project workspace. [Official Antigravity rules documentation](https://antigravity.google/docs/rules/)
+- **Embedded Relate Graph Storage:** Runs `@relate/relate@1.2.0` inside the local Node.js API service (`127.0.0.1:4000`) with a persistent directory store per case, single-writer lock detection (`423 STORE_LOCKED`), and `koffi` native FFI cleanup on shutdown.
+- **Allowlisted Parameterized Cypher Intents:** Natural-language questions map deterministically via keyword scoring to **5 allowlisted Cypher templates** (`documented_issues_before_churn`, `unresolved_complaint_timeline`, `repeated_linked_issues`, `release_linked_issues`, `support_resolution_timeline`) with bound `$customerId` parameters. Arbitrary or model-generated Cypher is never executed.
+- **Exact-Byte SHA-256 Provenance:** Imported CSV and JSON files are size-capped (10 MB), previewed via short-lived `fileToken` staging (10-minute TTL), retained on disk, and hashed with SHA-256 so stored bytes can be re-verified against ingestion records.
+- **Human-in-the-Loop Finding Review:** Every generated `EvidenceEnvelope` starts as `proposed` and can be reviewed as `accepted`, `edited` (with `userNotes`), or `rejected`, with actions persisted to `findings.jsonl` and `audit.jsonl`.
+- **No Cloud LLM Calls by Default:** Core workflows require zero API keys or external model calls. An optional library-level `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) is disabled by default (`AI_ADAPTER_ENABLED=true` opt-in) and is not exposed via HTTP or UI in v0.1.
 
-## Product principles
+---
 
-1. **Evidence before explanation.** An answer must be supported by retrievable source records and graph paths. If evidence is missing or contradictory, say so.
-2. **Local by default.** The first release processes data on the user's machine. No source text is sent to a hosted model or third party by default.
-3. **Human judgment stays in control.** TraceCase proposes findings. A person reviews, edits, accepts, or rejects them.
-4. **Useful scope over broad claims.** The first release handles one case type—customer churn analysis—and a small, explicit set of import formats.
-5. **Honest provenance.** Hashes detect whether a file matches the bytes that were hashed at ingestion. They do not prove who created it, when it was created, or that it is legally admissible.
+## Product Experience & UI (`apps/web`)
 
-## Start here
+The React 18 + Vite 6 frontend (`http://127.0.0.1:5173`, proxying `/api` to `http://127.0.0.1:4000`) provides a dual-mode interface:
 
-Read the documents in this order:
+1. **Overview & Interactive Sandbox (`LandingPage.tsx`):** Default entry view featuring a product walkthrough, interactive hotspot diorama, 3-tab sample query preview, architecture/use-case overview, and one-click launch into the workspace.
+2. **Investigation Workspace (`App.tsx`, accessible directly via `#workspace` or `?view=workspace`):**
+   - **7 Navigation Tabs:** `Overview` (Investigation), `Evidence` (Evidence Cards), `Timeline`, `Findings`, `Sources` (Ingest & Provenance), `Exports` (Audit Reports), and `Operations` (Store Operations).
+   - **Dynamic SVG Graph (`components/RelateGraph.tsx`):** Renders `Customer`, `Complaint`, `ProductIssue`, and `ChurnEvent` nodes and edges (`RAISED`, `TRACKED AS`, `EXPERIENCED`) directly from `EvidenceEnvelope` paths and records, with zoom controls (`75%–160%`) and click-to-inspect source citation modals.
+   - **Case & Provenance Workflows:** Case switcher, `+ New Case`, `Load Demo` (Northstar Labs synthetic fixture), CSV/JSON import preview & commit modal, SHA-256 digest re-verification, finding review notes modal, JSON `CaseExportEnvelope` export modal, backup/restore controls, and `DELETE <caseId>` confirmation modal.
+   - **Graceful Offline Demo Fallback (`demoData.ts`):** When the local API service is offline, the Vite proxy returns HTTP 503 and the workspace switches to `Demo Mode (API Offline)` using synthetic Northstar Labs data with `sha256: null` so offline mode never fabricates byte digests.
 
-1. [Workspace rules](AGENTS.md) — persistent scope, safety, and technical constraints for the coding agent.
-2. [Product requirements](docs/PRODUCT_REQUIREMENTS.md) — users, workflows, scope, and acceptance criteria.
-3. [Architecture](docs/ARCHITECTURE.md) — proposed stack, components, data flow, and deployment boundaries.
-4. [Data model](docs/DATA_MODEL.md) — graph entities, relationships, identity rules, and Cypher query patterns.
-5. [Security and privacy](docs/SECURITY_PRIVACY.md) — data handling rules, threat model, and security requirements.
-6. [Implementation plan](docs/IMPLEMENTATION_PLAN.md) — phased delivery and definition of done.
-7. [Antigravity guide](docs/ANTIGRAVITY_GUIDE.md) — prompts and workflow for implementation.
-8. [Quality assurance](docs/QUALITY_ASSURANCE.md) — verification layers and evidence-answer evaluation.
-9. [Operations](docs/OPERATIONS.md) — case storage, backup/restore, upgrades, and deployment gates.
-10. [Verified resources](docs/RESOURCES.md) — official Relate, Antigravity, and hackathon references checked on 2026-11-20.
+---
 
-## Proposed first release
+## Repository Structure
 
-The first release is a single-user local application with:
+```text
+TraceCase/
+├── AGENTS.md                        # Persistent workspace rules and claim boundaries
+├── LICENSE                          # Apache License, Version 2.0
+├── README.md                        # Project overview and quick start
+├── package.json                     # Workspace scripts, engines, and shared devDependencies
+├── package-lock.json                # Locked dependency tree
+├── tsconfig.base.json               # Shared strict TypeScript configuration
+├── eslint.config.mjs                # Root ESLint configuration
+├── .prettierrc                      # Formatting configuration
+├── apps/
+│   ├── local-api/                   # @tracecase/local-api — Fastify v5 loopback service
+│   │   ├── src/                     # server.ts, case-manager.ts, importer.ts, ai-adapter.ts
+│   │   └── test/                    # server.test.ts, ai-adapter.test.ts
+│   └── web/                         # @tracecase/web — React 18 + Vite 6 dual-mode UI
+│       ├── public/                  # Static UI artwork & SVG logo
+│       └── src/                     # App.tsx, LandingPage.tsx, demoData.ts, components/RelateGraph.tsx
+├── packages/
+│   ├── contracts/                   # @tracecase/contracts — Shared TypeScript interfaces & DTOs
+│   └── graph/                       # @tracecase/graph — Relate wrapper, schema, demo seed, 5 intents
+│       ├── src/                     # relate-store.ts, schema.ts, demo-seed.ts, queries.ts
+│       └── test/                    # relate-spike.test.ts, relate-schema-demo.test.ts
+├── fixtures/                        # Synthetic sample import files (CSV & JSON)
+│   ├── sample_support_tickets.csv
+│   └── sample_support_tickets.json
+└── docs/                            # Contributor & developer documentation
+```
 
-- A synthetic demo case that works without credentials or network access after installation.
-- A local TypeScript service using Relate's Node.js client and a persistent directory store for each active case, with an explicit `.rl` graph export/backup workflow.
-- A web interface for asking a small set of supported churn questions, inspecting the evidence path, reviewing source records, and exporting a clearly labeled report.
-- A deterministic, allowlisted query layer. Natural-language questions are mapped to supported query intents; arbitrary model-generated Cypher is not executed.
-- No cloud LLM calls in the default configuration.
+---
 
-See the architecture document for decisions and known constraints. Relate is an embedded, single-machine database with one writer per store and no cluster. The proposed design does not claim horizontally scalable shared-database operation. Any future organization-wide deployment must add and validate authentication, authorization, tenant isolation, encryption, backups, monitoring, and operational controls around Relate.
+## Quick Start & Local Development
 
-## Working locally
+### Prerequisites
 
-### Verified Prerequisites
-- **Node.js**: `>= 20.0.0` (Verified on `v24.21.0`)
-- **npm**: `>= 10.0.0` (Verified on `11.19.0`)
+- **Node.js:** `>= 20.0.0` (configured in `package.json`; verified on Node `v24.x`)
+- **npm:** `>= 10.0.0` (`packageManager`: `npm@11.19.0`)
 
-### Installation & Verification
-Install dependencies reproducibly using the committed lockfile:
+### 1. Install Dependencies
+
+Install reproducibly from the committed lockfile:
+
 ```bash
 npm clean-install
 ```
 
-### Build & Typecheck
-```bash
-npm run build
-npm run typecheck
-npm run lint
-```
+> **Cross-platform / Windows note:** `@esbuild/linux-x64` was removed from root `devDependencies` in `package.json` for cross-platform and Windows compatibility, while `@rollup/wasm-node` is retained for Rollup bundling without native binary mismatches and `@relate/relate@1.2.0` resolves platform-specific native packages via `optionalDependencies` in `package-lock.json`.
 
-### Run Tests
-```bash
-npm test
-```
+### 2. Start the Local Services
 
-### Start Development Services
-Start the local API service (bound strictly to `127.0.0.1:4000`):
+Start the local Fastify API service (bound to `127.0.0.1:4000`, auto-seeding `case-alpha` on first `GET /api/v1/cases` if empty):
+
 ```bash
 npm run dev:api
 ```
 
-In a separate terminal, start the local React web UI (runs on `http://127.0.0.1:5173` with proxy to the API):
+In a separate terminal, start the React web UI (served on `http://127.0.0.1:5173`, proxying `/api` to `127.0.0.1:4000`):
+
 ```bash
 npm run dev:web
 ```
 
-## Scope and claims
+> `npm run dev` is a root alias for `npm run dev:web`. You can also start the web UI alone to explore the Landing Page and `Demo Mode (API Offline)` fallback, or jump straight to the workspace at `http://127.0.0.1:5173/#workspace`.
 
-TraceCase is an evidence organization and decision-support tool. It is not a forensic acquisition tool, legal evidence certification service, or autonomous customer-management agent. Do not use it to make automated adverse decisions about people. Do not claim legal admissibility, tamper-proof custody, calibrated confidence, or complete privacy without implementing and validating the corresponding controls.
+### 3. Try Sample Imports
 
-For a hackathon submission, use only synthetic data, begin eligible work within the contest period, and follow the current [official rules](https://relate.devpost.com/rules). The public repository must have the `relate` GitHub topic and the submission must explain how Relate is used.
+With both services running, open **Ingest & Provenance (`Sources`)** in the workspace and paste the contents of either synthetic fixture:
 
-## License and ownership
+- `fixtures/sample_support_tickets.csv`
+- `fixtures/sample_support_tickets.json`
 
-Choose and add a project license before publishing the implementation. Relate is Apache-2.0; that does not automatically determine the license for TraceCase or its assets. Review third-party dataset, model, package, and asset licenses before redistributing them.
+TraceCase previews detected fields and SHA-256 duplicate warnings before writing records inside a Relate transaction.
+
+### 4. Build, Typecheck, Lint & Test
+
+```bash
+npm run build
+npm run typecheck
+npm run lint
+npm test
+```
+
+> Automated tests (`npm test`) run the Node test suites in `@tracecase/graph` (`test/relate-spike.test.ts`, `test/relate-schema-demo.test.ts`) and `@tracecase/local-api` (`test/server.test.ts`, `test/ai-adapter.test.ts`). `@tracecase/web` does not currently include an automated test script.
+
+---
+
+## Product Principles & Honest Scope
+
+1. **Evidence before explanation:** Answers cite `SourceRecord` IDs and graph paths returned by Relate. Missing evidence is reported explicitly.
+2. **Temporal association is not causation:** Graph paths show timing and reviewed links; they do not establish causation unless an imported record explicitly states a reason.
+3. **Human judgment stays in control:** Findings are generated as `proposed` and require human review (`accepted`, `edited`, or `rejected`).
+4. **Honest SHA-256 provenance:** SHA-256 compares retained bytes against bytes hashed at ingestion. It does not prove source authenticity, trusted timestamps, tamper-proof custody, or legal admissibility.
+5. **Single-machine embedded store:** `@relate/relate` uses one writer per directory store with no clustering. TraceCase is an evidence organization tool—not a forensic custody system, autonomous decision engine, or multi-tenant SaaS.
+
+---
+
+## Documentation Index
+
+For contributors and developers working in this repository:
+
+1. [Workspace rules](AGENTS.md) — persistent scope, safety, and claim boundaries for agents and contributors.
+2. [Product requirements](docs/PRODUCT_REQUIREMENTS.md) — users, workflows, functional requirements (`FR-1`–`FR-8`), and v0.1 vs. deferred scope.
+3. [Architecture](docs/ARCHITECTURE.md) — monorepo layout, component responsibilities, persistence layout, `/api/v1` endpoints, and ADRs.
+4. [Data model](docs/DATA_MODEL.md) — Relate schema constraints, node labels, relationships, synthetic seed, and `EvidenceEnvelope` contract.
+5. [Security and privacy](docs/SECURITY_PRIVACY.md) — trust boundaries, implemented v0.1 controls, open gaps, and pilot readiness gates.
+6. [Implementation plan](docs/IMPLEMENTATION_PLAN.md) — milestone status (`0–8`), quality gates, and optional hackathon checklist.
+7. [Quality assurance](docs/QUALITY_ASSURANCE.md) — test suites, groundedness evaluation, and unautomated verification targets.
+8. [Operations](docs/OPERATIONS.md) — case storage, directory-store backup/restore, store locks, audit rotation, and deletion.
+9. [Verified resources](docs/RESOURCES.md) — pinned dependency/platform notes, official Relate references, and prohibited claims.
+
+---
+
+## License
+
+TraceCase is licensed under the **Apache License, Version 2.0** — see [`LICENSE`](LICENSE) (`Copyright 2026 TraceCase Contributors`).
+
+`@relate/relate` is also licensed under Apache-2.0. Review third-party package, dataset, and asset licenses before redistributing derived bundles.

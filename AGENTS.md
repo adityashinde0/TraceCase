@@ -4,7 +4,7 @@ These instructions apply to the whole TraceCase workspace. Read them before chan
 
 ## Product and scope
 
-- Treat this repository as a product blueprint until application code exists. Never describe a planned feature as implemented.
+- Distinguish implemented v0.1 behavior from planned or deferred capabilities. Never describe a planned feature as implemented.
 - Build a local-first, evidence-linked customer-churn investigation product. Keep the first end-to-end workflow narrow and complete.
 - Follow `docs/PRODUCT_REQUIREMENTS.md`, `docs/ARCHITECTURE.md`, `docs/DATA_MODEL.md`, and `docs/SECURITY_PRIVACY.md`. If they conflict, pause the affected work, identify the conflict, and propose a document update before encoding an assumption.
 - Work in the milestone order in `docs/IMPLEMENTATION_PLAN.md`. Do not expand scope before the current milestone meets its acceptance criteria.
@@ -39,8 +39,7 @@ These instructions apply to the whole TraceCase workspace. Read them before chan
 ## Read first
 
 1. `README.md`
-2. `docs/ANTIGRAVITY_GUIDE.md`
-3. `docs/IMPLEMENTATION_PLAN.md`
-4. The product, architecture, data-model, and security documents relevant to the current milestone
-5. `docs/QUALITY_ASSURANCE.md` and `docs/OPERATIONS.md` before adding tests, backup, restore, migration, or release behavior
-6. `docs/RESOURCES.md` for official references and version-sensitive assumptions
+2. `docs/IMPLEMENTATION_PLAN.md`
+3. The product, architecture, data-model, and security documents relevant to the current milestone
+4. `docs/QUALITY_ASSURANCE.md` and `docs/OPERATIONS.md` before adding tests, backup, restore, migration, or release behavior
+5. `docs/RESOURCES.md` for official references and version-sensitive assumptions

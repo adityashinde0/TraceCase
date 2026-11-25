@@ -1,17 +1,17 @@
 # Product Requirements: TraceCase
 
-**Document status:** Implementation baseline  
-**Product name:** TraceCase (working title)  
+**Document status:** Implemented v0.1 baseline with deferred capabilities noted  
+**Product name:** TraceCase  
 **Version:** 0.1  
-**Last reviewed:** 2026-11-20
+**Last reviewed:** 2026-11-25
 
 ## 1. Product intent
 
-TraceCase helps a customer-success, support, or product operator review the documented factors associated with a churn event across disconnected records. It builds a graph from approved source material and answers supported questions with a concise explanation, linked evidence, and an inspectable relationship path.
+TraceCase helps a customer-success, support, or product operator review documented factors associated with a churn event across disconnected records. It builds a local Relate graph from approved source material and answers supported questions with a concise explanation, linked evidence records, and an inspectable relationship path.
 
 ### Product outcome
 
-An operator can move from “Why did this account leave?” to a reviewable explanation that identifies relevant complaints, support interactions, product issues, and account events—without trusting an unsupported model response.
+An operator can move from “Why did this account leave?” to a reviewable explanation that identifies relevant complaints, product issues, and account events—without trusting an unsupported model response.
 
 ### Non-goals
 
@@ -24,132 +24,92 @@ An operator can move from “Why did this account leave?” to a reviewable expl
 
 ## 2. Users and jobs to be done
 
-### Primary user: customer-success or support lead
+- **Primary user (customer-success or support lead):** Identifies documented product and service factors associated with a churn event, prepares an internal review, and shows cited records.
+- **Secondary user (product manager or engineering lead):** Connects customer-reported problems to issues, releases, and resolution timelines.
+- **Administrator (local workspace owner):** Controls which files are imported, where the store is kept, whether optional AI adapters are enabled, and when a case is backed up, exported, or deleted.
 
-Needs to identify documented product and service factors associated with a churn event, prepare an internal review, and show the records that support the explanation.
+## 3. Core user journey (implemented v0.1)
 
-### Secondary user: product manager or engineering lead
+1. The user opens TraceCase (`LandingPage.tsx`) and launches the Investigation Workspace (`#workspace`), which loads persisted cases or falls back to `Demo Mode (API Offline)` when the local API is not running.
+2. With the local API running, the user opens the auto-seeded demo case (`case-alpha`), clicks **Load Demo**, or creates a new case (`+ New Case`).
+3. The user imports CSV or JSON files in **Ingest & Provenance (`Sources`)**. TraceCase previews detected fields and duplicate SHA-256 warnings before committing inside a Relate transaction.
+4. The user asks a supported question (or picks a suggested intent). TraceCase classifies it via `matchQuestionIntent` and runs one of 5 allowlisted parameterized Cypher templates.
+5. TraceCase returns an `EvidenceEnvelope` with summary, grounded `claims`, `paths` (rendered in `RelateGraph.tsx`), `records`, and explicit `limitations`.
+6. Clicking any citation or graph node opens the source record modal with file provenance and SHA-256 status.
+7. The user reviews the finding (`accepted`, `edited` with `userNotes`, or `rejected`), which persists to `findings.jsonl` and `audit.jsonl`.
+8. The user exports a machine-readable JSON `CaseExportEnvelope` report or creates/restores a verified directory-store backup.
 
-Needs to connect customer-reported problems to issues, owners, releases, and resolution events to find recurring causes.
+## 4. Functional requirements (v0.1 status vs. deferred)
 
-### Administrator: local workspace owner
+### FR-1: Case lifecycle — **Implemented**
 
-Needs to control which files are imported, where the store is kept, what is sent to optional services, and when a case is deleted or exported.
+- Create, list, open, close (on shutdown), and delete a case (`CaseManager`).
+- Each case uses a distinct directory store (`<dataDir>/cases/<caseId>/graph/`) and sanitized `caseId`.
+- Deletion requires explicit typed confirmation (`DELETE <caseId>`).
+- Contention on an already-locked store returns HTTP `423 STORE_LOCKED` rather than silently corrupting state.
 
-## 3. Core user journey
+### FR-2: Synthetic demo — **Implemented (partial gap noted)**
 
-1. The user opens TraceCase and selects **Load synthetic demo case** or creates a new case.
-2. The user imports supported files or structured exports. TraceCase previews the records and reports detected fields before committing them.
-3. The user confirms the import. TraceCase records source metadata, calculates a SHA-256 digest for each original file, normalizes supported entities, and writes graph data to the case store.
-4. The user asks a supported question, such as “What documented issues were linked to this account before churn?”
-5. TraceCase maps the request to an approved query intent and runs a parameterized Cypher query against Relate.
-6. TraceCase shows a concise answer, evidence records, the graph path, dates, and any gaps or conflicting evidence. Each claim links to the specific record(s) that support it.
-7. The user reviews and may accept, edit, or reject the finding. Review actions are recorded in the local case audit log.
-8. The user exports a report containing the question, generated summary, query/evidence references, source metadata, limitations, and review status.
+- Provides deterministic fictional Northstar Labs dataset (`NORTHSTAR_DEMO_DATA` in `packages/graph/src/demo-seed.ts` and offline fallback in `apps/web/src/demoData.ts`).
+- Works without user credentials, API keys, real customer data, or external network calls.
+- Demonstrates a complete evidence path (`crm:acct-104 -> complaint-001/002 -> tracker:ISSUE-1842`), missing stated reason (`statedReason: 'Not provided'`), and honest empty-evidence responses for unknown customers or unseeded `SupportInteraction`/`Release` queries.
+- **Deferred gap:** A dedicated contradictory-evidence demo fixture (two conflicting source records side by side) is not yet seeded in `NORTHSTAR_DEMO_DATA`.
 
-## 4. Functional requirements
+### FR-3: Import and source records — **Implemented (UI mapping deferred)**
 
-### FR-1: Case lifecycle
+- Supports CSV and JSON imports (`<= 10 MB`), preview with `detectedFields` and SHA-256 duplicate warnings (`fileToken` 10-min TTL), transactional Relate commit, original byte retention in `sources/`, and digest re-verification (`POST .../verify-digest`).
+- Automatically maps common fields (`text`/`message`/`summary`/`description`, `occurredAt`/`timestamp`/`date`, `sourceType`/`type`, `complaint`/`category`/`summary`).
+- **Deferred gap:** Interactive user column-mapping UI during preview is not yet implemented; additional adapters (email, chat exports, issue trackers) are future work.
 
-- Create, name, open, close, and delete a case.
-- Each case uses a distinct persistent store and has a stable case identifier.
-- The UI must clearly identify the active case and warn before destructive deletion.
-- The first release may support one active writer per case store. It must detect and explain a locked store rather than silently corrupting or overwriting it.
+### FR-4: Graph model and traceability — **Implemented (with optional labels)**
 
-### FR-2: Synthetic demo
+- Models `Case`, `Customer`, `SourceFile`, `SourceRecord`, `Complaint`, `ProductIssue`, and `ChurnEvent` with uniqueness constraints (`schema.ts`), plus optional `Release` and `SupportInteraction` query patterns (`queries.ts`). `Finding` envelopes persist in `findings.jsonl`.
+- Every imported `SourceRecord` retains `CONTAINS_RECORD` and `sourceFileId` provenance back to `SourceFile`.
+- **Deferred gap:** Interactive candidate-identity merge review UI is not implemented.
 
-- Provide a deterministic, fictional customer-churn dataset and a reset action.
-- The demo must work without user credentials, API keys, real customer data, or external network calls.
-- The demo must include at least one complete evidence path and one example with missing or conflicting evidence so the product demonstrates uncertainty honestly.
+### FR-5: Question handling — **Implemented (5 intents; scope note below)**
 
-### FR-3: Import and source records
+- v0.1 implements **5 allowlisted intents** in `ALLOWLISTED_INTENTS`:
+  1. `documented_issues_before_churn`
+  2. `unresolved_complaint_timeline`
+  3. `repeated_linked_issues`
+  4. `release_linked_issues`
+  5. `support_resolution_timeline`
+- **v0.1 scope note:** `repeated_linked_issues` currently filters by `{customerId: $customerId}` (repeated complaints linked to an issue for the selected customer) rather than aggregating across multiple accounts in the same case.
+- Unsupported questions return `{ supported: false }` with supported-topic guidance; user text is never concatenated into Cypher.
+- Answers include explicit non-causality and SHA-256 limitation notices, and return a clear no-evidence envelope when zero rows match.
 
-- Initial formats: CSV and JSON exports with documented schemas. Additional formats (email, chat exports, issue trackers) are later adapters, not assumed capabilities.
-- Provide a preview, field mapping, validation errors, duplicate detection, and an explicit confirmation before graph writes.
-- Preserve the original source file separately from normalized graph data unless the user selects a documented retention policy.
-- Store source ID, source type, filename, import timestamp, digest algorithm, digest, and the case-local reference to the original.
-- Never treat an ingestion timestamp as a trusted third-party timestamp.
+### FR-6: Evidence review — **Implemented (inline summary edit deferred)**
 
-### FR-4: Graph model and traceability
+- Selecting a citation or graph node opens the exact source record and file reference.
+- `RelateGraph.tsx` renders entities/paths directly from `EvidenceEnvelope.paths` and `records`.
+- Supports all 4 statuses (`proposed`, `accepted`, `edited`, `rejected`) plus `userNotes` persisted in `findings.jsonl` and `audit.jsonl`.
+- **v0.1 scope note:** Selecting `edited` attaches reviewer `userNotes` in the review modal rather than rewriting the generated `summary` string inline.
+- Displays qualitative status (`Evidence found` / no-evidence messages) with zero invented numeric confidence percentages.
 
-- Model Customers, SourceRecords, Complaints, SupportInteractions, ProductIssues, Releases, ChurnEvents, and Findings.
-- Every imported record must retain a path back to its source record and source file.
-- Every generated finding must reference one or more evidence records and one or more graph paths.
-- Deduplication must use source-scoped external identifiers where available. Name and email matching may suggest a match but must not silently merge identities.
+### FR-7: Export — **JSON implemented; PDF/HTML & redaction preview deferred**
 
-### FR-5: Question handling
+- `GET /api/v1/cases/:caseId/export` exports a `CaseExportEnvelope` JSON report containing `exportedAt`, `exportedAtTimezone`, `caseId`, `caseName`, `findings`, `sources` (with SHA-256 digests when available), `auditCount`, and a non-causality / non-admissibility disclaimer.
+- **Deferred gaps:** Printable PDF/HTML export and an interactive export redaction preview UI remain planned.
 
-- The first release supports these investigation intents: documented issues linked to an account before its churn event; unresolved complaint and support timeline for an account; and repeated linked issues across accounts in the same case.
-- Questions outside supported intents receive a clear “not supported yet” response or a request to choose a supported question.
-- Query parameters are bound as values. User text is never concatenated into Cypher.
-- The answer generator may paraphrase evidence, but it must not add factual claims absent from the retrieved evidence. It must distinguish an explicitly stated churn reason from a temporal association or an operator-reviewed link; only an explicit source can support wording that says a customer stated a reason.
-- When evidence is absent, stale, or contradictory, the answer must state that limitation.
+### FR-8: Privacy controls — **Implemented for local mode**
 
-### FR-6: Evidence review
-
-- Selecting a citation opens the exact source record and shows its source file reference.
-- The graph view displays only entities and relationships returned for the investigation or explicitly chosen for exploration.
-- Findings have statuses: `proposed`, `accepted`, `edited`, `rejected`.
-- A human must review a finding before it is exported as an approved conclusion.
-- Do not display a numeric confidence score unless a defined and empirically evaluated calibration method is implemented. Prefer “evidence found,” “evidence incomplete,” and “conflicting evidence.”
-
-### FR-7: Export
-
-- Export a case report as a printable PDF or HTML in a later phase; JSON export of graph/evidence metadata is the initial machine-readable target.
-- Reports must include creation time and local timezone, case identifier, question, finding status, citations, hash algorithm/digests when available, and a limitations statement.
-- Reports must not imply legal admissibility, independent timestamping, or tamper-proof custody.
-- Redaction must be previewed and user-confirmed before export.
-
-### FR-8: Privacy controls
-
-- Default mode performs ingestion, querying, and answer assembly locally.
-- Optional external AI providers, if added, are disabled by default and require explicit configuration and an in-product disclosure of exactly which text is sent.
-- Support deletion of a case and its locally managed source files according to a documented retention flow.
-- Do not include real customer records in public demos, sample repositories, logs, telemetry, or test fixtures.
+- Default mode executes ingestion, querying, and answer assembly locally without outbound model calls.
+- `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) is disabled by default (`AI_ADAPTER_ENABLED=true` required) and not exposed via HTTP/UI in v0.1.
+- Case deletion removes the case directory after explicit `DELETE <caseId>` confirmation.
+- **Browser note:** `apps/web/src/index.css` includes a Google Fonts `@import` for `Inter`; self-host fonts before claiming zero browser network requests in online browsers.
 
 ## 5. Quality requirements
 
-### Reliability
+- **Reliability:** Transactional Relate imports roll back and remove staged source files on failure; `STORE_LOCKED` returns HTTP `423`; `CaseManager` handles corrupted manifests gracefully (`status: 'error'`).
+- **Security:** Loopback binding (`127.0.0.1:4000`), strict CORS (`5173`/`4000`), `10 MB` payload cap, `fileToken` staging, regex ID validation, and host-path omission from API responses.
+- **Accessibility & performance targets (planned formal validation):** Keyboard/screen-reader audits and multi-size laptop benchmarks are tracked in [QUALITY_ASSURANCE.md](QUALITY_ASSURANCE.md).
 
-- A successful import must be durable according to the selected Relate store configuration.
-- Failed imports must return actionable errors and must not leave a partially accepted import without showing its status.
-- The app must recover gracefully from a missing, locked, unreadable, or incompatible store.
+## 6. First-release acceptance criteria (v0.1 verification summary)
 
-### Security
-
-- Bind the local service to loopback by default.
-- Validate file size, format, encoding, field count, and parser limits before processing.
-- Keep secrets out of source control, logs, exported reports, and browser storage.
-- Use least privilege for file access; never accept arbitrary filesystem paths from an unauthenticated web client.
-
-### Accessibility and usability
-
-- Core flows must be keyboard accessible, have visible focus, and use semantic labels.
-- Do not rely on color alone to distinguish node types or evidence status.
-- Provide empty, loading, success, validation, and failure states.
-
-### Performance targets (initial hypotheses)
-
-- Load the synthetic case and render its evidence path in under 5 seconds on a typical current laptop.
-- Provide progress and cancellation for larger imports; establish and document supported input-size limits before production use.
-- Benchmark graph size and query latency before publishing any scale claim.
-
-## 6. First-release acceptance criteria
-
-The first release is ready for personal use when all of the following are true:
-
-- A fresh install can create a persistent case and load the synthetic dataset without credentials.
-- Restarting the application preserves the case graph and source metadata.
-- The primary churn question returns at least one evidence-backed explanation and visibly opens its cited records.
-- A query with no supporting evidence returns a clear no-evidence result, not an invented answer.
-- The graph shown in the UI is derived from Relate query results, not a disconnected decorative fixture.
-- A second import of the same source can be detected and handled idempotently or with an explicit duplicate warning.
-- Malformed input is rejected with a useful error and does not crash the application.
-- User text is not interpolated into Cypher.
-- The default application makes no external LLM or analytics request.
-- Case deletion has a confirmation, and the documented local data location is accurate.
-- Setup, run, demo reset, backup, and restore steps are written and have been followed on a clean environment.
+- **Verified via automated tests & code:** Fresh case creation + synthetic seed (`server.test.ts`, `relate-schema-demo.test.ts`), restart persistence (`relate-spike.test.ts`), primary churn query + citation fetch, no-evidence envelope, duplicate SHA-256 warning, digest recheck, parameter-bound Cypher, default no-external-LLM behavior (`ai-adapter.test.ts`), `DELETE <caseId>` confirmation, and directory-store backup/restore.
+- **Verified by UI inspection (manual runtime E2E recommended before release):** `RelateGraph.tsx` path rendering, offline fallback, modal flows, and keyboard accessibility.
 
 ## 7. Later company-adoption gates
 
-Do not describe the application as enterprise-ready until the deployment has a reviewed identity and access model, tenant isolation design, encryption and key-management plan, backup/restore evidence, audit retention policy, vulnerability response process, dependency/SBOM review, operational monitoring, data-processing disclosures, and organization-specific legal/privacy review. Relate's own limitations and serving-surface security model must be considered in that deployment design.
+Do not describe TraceCase as enterprise-ready until deployment adds and validates an identity/access model, tenant isolation, encryption and key management, CSRF tokens beyond CORS, export redaction preview, backup/restore drills, audit retention, vulnerability/SBOM review, monitoring, and organizational security/legal sign-off.

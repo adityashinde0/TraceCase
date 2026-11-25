@@ -1,119 +1,88 @@
 # Security and Privacy: TraceCase
 
-**Status:** Baseline requirements; not a completed security assessment  
-**Last reviewed:** 2026-11-20
+**Status:** Baseline requirements and v0.1 control status; not a completed security assessment  
+**Last reviewed:** 2026-11-25
 
 ## 1. Security posture statement
 
-TraceCase is designed to process a user's selected data locally by default. That design does **not** alone guarantee privacy or security. Actual protection depends on the application implementation, operating system, file permissions, disk encryption, network configuration, optional integrations, dependencies, and organizational deployment.
+TraceCase is built to process a user's selected data locally by default. That design does **not** alone guarantee privacy or security. Actual protection depends on the application implementation, operating system, file permissions, disk encryption, network configuration, optional integrations, dependencies, and organizational deployment.
 
-This document is a security baseline for implementation. It is not a certification, legal opinion, or claim that the application is production-ready.
+This document records both the security baseline and what is actually implemented versus still open in v0.1. It is not a certification, legal opinion, or claim that the application is production-ready or "100% private."
 
 ## 2. Data classification and minimization
 
 ### Data categories
 
-- **Source files:** user-provided CSV/JSON and later supported exports. May contain personal or confidential business information.
-- **Normalized records:** selected text, dates, identifiers, and fields extracted from sources.
-- **Graph data:** entity attributes and relationships that can reveal sensitive business context.
-- **Audit events:** imports, query intents, review decisions, exports, and deletion actions. Do not place full source text in routine logs.
-- **Optional model content:** no model-provider transfer in the default release. Future providers must receive only user-approved, minimized context.
+- **Source files:** user-provided CSV/JSON exports stored under `<dataDir>/cases/<caseId>/sources/`. May contain confidential business or personal data.
+- **Normalized records & graph data:** `SourceRecord`, `Complaint`, `ProductIssue`, `Customer`, and `ChurnEvent` properties stored in the Relate directory store (`graph/`).
+- **Findings & audit events:** `findings.jsonl` stores `EvidenceEnvelope`s and `userNotes`; `audit.jsonl` records action metadata (`eventId`, `caseId`, `timestamp`, `action`, summary IDs) without full source text.
+- **Optional model content:** `AiAdapter` is disabled by default (`AI_ADAPTER_ENABLED=true` required) and is not exposed via HTTP or UI in v0.1.
 
 ### Minimization requirements
 
-- Import only required columns and record types.
-- Keep original source files separate from the graph and support deletion according to the case retention policy.
-- Avoid collecting personal data unrelated to the churn investigation.
-- Redact credentials, tokens, and unnecessary personal contact information from source previews and logs.
-- Public demo fixtures and screenshots must be wholly synthetic.
+- Import only required columns/records; keep original files separated under `sources/` and removable via case deletion.
+- Public fixtures (`fixtures/`, `demo-seed.ts`, `demoData.ts`) use synthetic Northstar Labs / test data only.
+- **Open gap:** Interactive field-selection and pre-export redaction preview are not yet implemented in the v0.1 UI.
 
-## 3. Trust boundaries
+## 3. Trust boundaries and v0.1 control status
 
-1. **UI to local service:** browser content can be attacked by malicious websites or compromised extensions. Bind the service to loopback, validate request origin, use a session/CSRF defense, and reject arbitrary filesystem paths.
-2. **Local service to Relate:** the service is a trusted database client. It must restrict queries to an allowlisted catalog and must not expose unrestricted Cypher to untrusted UI input.
-3. **Import boundary:** user files are untrusted. Enforce file-size limits, parser limits, content-type checks, encoding handling, path traversal protections, and safe error output.
-4. **Optional external service boundary:** any cloud model, telemetry, crash reporting, or update service can receive data or metadata. Keep outbound calls disabled by default and disclose each transfer.
-5. **Local disk boundary:** local files are accessible to the OS account, malware, backups, and anyone with device access unless additional controls are applied. Recommend full-disk encryption and least-privilege OS accounts.
+| Boundary / Control | Requirement | v0.1 Implementation Status | Open Gaps / Notes |
+|---|---|---|---|
+| **Loopback binding** | Bind local API to `127.0.0.1` by default | **Implemented** (`apps/local-api/src/index.ts`: `127.0.0.1:4000`, env overridable) | Do not set `HOST=0.0.0.0` without auth/TLS |
+| **Origin / CORS** | Restrict browser origins; do not rely on CORS alone for state-changing defense | **Implemented** (`server.ts`: allows no-`Origin` or `localhost`/`127.0.0.1` on ports `5173` and `4000` only) | **Gap:** Dedicated CSRF token / local session header beyond Origin/CORS is not yet implemented |
+| **Relate exposure** | Keep Relate embedded inside local service; never expose Bolt/HTTP/MCP to untrusted networks | **Implemented** (`@relate/relate@1.2.0` embedded in `@tracecase/local-api`) | Single-process only |
+| **Query injection** | Allowlisted parameterized Cypher templates only; no generated Cypher | **Implemented** (`packages/graph/src/queries.ts`: 5 `ALLOWLISTED_INTENTS`, bound `$customerId`) | Expand only via reviewed templates |
+| **Import limits & staging** | Enforce size limits, safe filenames, and server-issued file tokens | **Implemented** (`server.ts` `10 MB` `bodyLimit`; `importer.ts` `10 MB` buffer check, `fileToken` 10-min TTL, regex `sourceFileId`, sanitized filenames) | Additional format adapters require separate parser hardening |
+| **Path traversal & host-path hiding** | Validate IDs and avoid leaking host filesystem paths to UI | **Implemented** (`caseId` regex `^[a-zA-Z0-9_-]+$`, `backupId` regex `^backup-\d+$`, `sourceFileId` regex; `dataPath`/`backupPath` omitted from API payloads) | — |
+| **Audit logging** | Metadata-only audit log with size management; not tamper-proof | **Implemented** (`audit.jsonl` rotated at `5 MB`; logs IDs/actions, not raw file contents) | Local JSONL files remain editable by local OS user |
+| **AI / outbound egress** | External AI and telemetry disabled by default | **Implemented** (`AiAdapter` disabled unless `AI_ADAPTER_ENABLED=true`; no HTTP route/telemetry) | **Browser note:** `apps/web/src/index.css` line 6 imports Google Fonts (`fonts.googleapis.com`); bundle fonts locally for strict offline/air-gapped browser builds |
+| **File integrity (SHA-256)** | Compute over exact bytes at import; compare on re-check without claiming authenticity | **Implemented** (`Importer.commit`, `Importer.verifyDigest`, `CaseManager.seedDemo`; offline `demoData.ts` sets `sha256: null`) | — |
+| **Export redaction preview** | Preview redacted exports before download | **Planned / Not implemented** | Current `GET /export` outputs full findings/sources JSON |
+| **Team pilot auth & encryption** | User auth, RBAC, tenant isolation, encryption at rest | **Planned / Not implemented** | Rely on OS full-disk encryption for local use |
 
-## 4. Required controls for v1
+## 4. Querying and AI adapter safeguards
 
-### Application service
-
-- Bind to `127.0.0.1` only by default.
-- Do not expose Relate Bolt, HTTP Query API, or MCP directly to the LAN or internet.
-- Validate browser origin and use a secure local session strategy; do not rely on CORS as the sole defense.
-- Protect state-changing requests against CSRF and local cross-origin abuse.
-- Do not accept arbitrary local file paths from the UI. Use server-issued file tokens tied to a preview/import flow.
-- Keep development diagnostics off in packaged builds.
-
-### Querying and agent behavior
-
-- Use named query intents and parameterized query templates.
-- Do not execute generated Cypher in v1.
-- Put strict bounds on returned rows, traversal depth, text length, and processing time.
-- Treat imported text as untrusted data, not instructions. If a future LLM is introduced, separate system instructions from source text and require evidence IDs for factual output.
-- The model, if enabled later, must not write to the graph, send messages, or perform other side effects autonomously.
-
-### File and graph integrity
-
-- Calculate SHA-256 from the exact original file bytes on import.
-- Store algorithm, digest, size, and import time with the source manifest.
-- Recalculate the digest when verifying that a retained file still matches the imported bytes.
-- Make clear that a digest does not prove source authenticity, trusted time, or legal admissibility.
-- Do not represent application audit JSONL as tamper-proof. An administrator with filesystem access can alter local files unless an external trusted logging system is introduced.
-
-### Secrets and outbound traffic
-
-- No API key is required for the default demo or default workflow.
-- Never commit provider keys, credentials, sample customer records, or real exported reports.
-- External AI provider settings must be opt-in, visible, and resettable. Disclose what fields are sent, provider retention/training settings where known, and how to disable the integration.
-- Do not add analytics or telemetry that captures source content. Any telemetry must be documented, minimized, and disabled by default until reviewed.
+- `matchQuestionIntent` strips control characters before normalized keyword scoring (`packages/graph/src/queries.ts`).
+- `AiAdapter` (`apps/local-api/src/ai-adapter.ts`):
+  - Throws unless `AI_ADAPTER_ENABLED=true` or `{ enabled: true }`.
+  - Strips invisible/control Unicode characters and rejects prompt-injection patterns (`INJECTION_PATTERNS`), enforces `MAX_QUESTION_LENGTH = 1000`, verifies every claim's `evidenceRecordIds` exist in `envelope.records`, and appends non-causality warnings.
 
 ## 5. Relate-specific deployment facts
 
-The current Relate documentation describes an embedded, single-machine engine: a store has one writer at a time and Relate does not provide a cluster. The serving surfaces default to loopback; the security reference says there is no TLS on those surfaces and describes a generated token rather than user/role authorization. Therefore:
+Relate (`@relate/relate@1.2.0`) is an embedded, single-machine engine with one writer per store and no cluster. Its own served surfaces default to loopback without TLS and do not provide multi-user RBAC or encryption at rest. Therefore:
 
-- Keep Relate inside the local service for v1.
-- Do not expose its raw database protocol endpoints to an untrusted network.
-- Add application-level authentication and authorization before any team or hosted deployment.
-- Do not claim that Relate itself supplies tenant isolation, encryption at rest, user roles, or compliance certification.
-- Re-check the current security and limitations docs whenever the pinned Relate version changes.
-
-References: [Relate Security](https://relatedb.ai/docs/reference/security/) · [Relate Limitations](https://relatedb.ai/docs/reference/limitations/)
+- Keep Relate embedded inside `@tracecase/local-api` for v0.1.
+- Add application-level authentication, authorization, CSRF protection, and transport/storage encryption before any team or shared-host pilot.
+- Re-check [Relate Security](https://relatedb.ai/docs/reference/security/) and [Relate Limitations](https://relatedb.ai/docs/reference/limitations/) whenever upgrading the pinned Relate version.
 
 ## 6. Threat model
 
-| Threat | Example | Mitigation / requirement |
+| Threat | Example | v0.1 Mitigation / Remaining Requirement |
 |---|---|---|
-| Malicious import | Oversized or malformed JSON crashes parser | Size limits, streaming where appropriate, schema validation, parser isolation and safe errors |
-| Prompt injection in source | Imported email tells an LLM to reveal secrets | No LLM by default; treat source as data; strip/quote source content and require citation checks in any later LLM adapter |
-| Local web attack | Malicious page sends requests to the local service | Loopback binding, strict origin checks, CSRF/session defense, request tokens, no arbitrary file access |
-| Cypher injection | Question text modifies a query | Intent templates and bound parameters; no raw query execution |
-| Evidence mismatch | Graph link is inferred but displayed as fact | Link provenance, review status, explicit inferred label, citation requirement |
-| Local device loss | Laptop stolen or shared | OS full-disk encryption, account controls, clear data location and deletion; evaluate app-managed encryption separately |
-| Cloud disclosure | Optional model receives private records | Disabled by default, exact-data preview, least-context transfer, explicit consent and documented provider terms |
-| Store corruption or incompatible upgrade | New version cannot open case | Version pinning, backup before migration, restore procedure and tested compatibility matrix |
-| False causal claim | Timeline is described as causation | Wording policy: temporal/linked evidence only unless source explicitly asserts causation; human review |
+| Malicious import | Oversized or malformed JSON/CSV | `10 MB` cap, structured parse error handling, `fileToken` TTL |
+| Prompt injection in source | Imported text attempts instruction override | No LLM by default; `AiAdapter` regex filter + citation check (library-only) |
+| Local web attack | Malicious tab calls `127.0.0.1:4000` | Loopback bind, strict CORS (`5173`/`4000`), `DELETE <caseId>` confirmation; **add CSRF token before pilot** |
+| Cypher injection | Question text alters query syntax | Keyword classification to 5 allowlisted templates; bound `$customerId` |
+| Evidence mismatch | Unverified claim presented as fact | Claims carry `evidenceRecordIds` from Relate rows; human review status required |
+| Local device loss | Laptop stolen or shared | Recommend OS full-disk encryption & least-privilege OS account |
+| Browser asset egress | External font CDN fetch | Replace `@import` Google Fonts in `apps/web/src/index.css` with self-hosted font for air-gapped use |
+| False causal claim | Timeline framed as causation | Explicit non-causality disclaimers in `EvidenceEnvelope` and `CaseExportEnvelope` |
 
-## 7. Privacy UX requirements
+## 7. Privacy UX requirements (notes on v0.1 copy)
 
-- Show a clear “Local processing” indicator only when verified network behavior supports the claim.
-- Show outbound integration status and a per-request data disclosure before any external transfer.
-- Provide a case data-location panel and a deletion workflow.
-- Explain whether original files, extracted text, hashes, and exported reports are retained.
-- Provide a preview of redacted exports; never silently redact or silently expose sensitive fields.
+- Do not describe v0.1 as `"100% private"` or `"100% loopback privacy"` without verifying zero external browser requests (including self-hosting fonts in `apps/web/src/index.css`) and documenting OS/deployment boundaries.
+- Clearly distinguish `Demo Mode (API Offline)` (`sha256: null`) from persisted Relate cases with computed byte digests.
+- Provide case data-location guidance (`<dataDir>/cases/<caseId>/`) and confirmed `DELETE <caseId>` removal.
 
 ## 8. Production-readiness gate
 
 Before a company pilot with real customer data, complete at minimum:
-
-- Threat model review and secure code review.
-- Dependency inventory, vulnerability scanning, license review, and an SBOM strategy.
+- Threat model review, secure code review, and CSRF/session defense implementation.
+- Dependency inventory, vulnerability scanning, license review, and SBOM strategy.
 - Authentication, authorization, and tenant/workspace isolation design.
 - Encryption-at-rest and backup key-management decisions.
 - Backup/restore and disaster-recovery exercises.
 - Audit-event protection and retention policy.
-- Data processing, residency, deletion, and incident response procedures.
+- Self-hosted font/static assets so zero external requests occur during operation.
 - Performance and resource limits measured on representative data.
-- Review of current Relate release limitations, supported platforms, and security guidance.
-- Organization-specific privacy, legal, and security approval.
+- Review of current Relate release limitations and organizational privacy, legal, and security approval.

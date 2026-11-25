@@ -1,195 +1,231 @@
 # Architecture: TraceCase
 
-**Status:** Proposed implementation architecture  
-**Last reviewed:** 2026-11-20
+**Status:** Implemented (v0.1) with documented planned/deferred items  
+**Last reviewed:** 2026-11-25
 
-## 1. Architecture decision
+## 1. Architecture overview
 
-Build the first release as a **local-first desktop-style web application**:
+TraceCase is implemented as a **local-first TypeScript monorepo** with an embedded Relate graph store inside a loopback HTTP service and a React web interface:
 
-- **UI:** React + TypeScript + Vite.
-- **Local application service:** Node.js + TypeScript + Fastify. Pin the currently supported Fastify major when scaffolding and verify its Node.js requirements from official docs.
-- **Graph engine:** Relate's `@relate/relate` Node.js client, embedded inside the local service process.
-- **Persistence:** one Relate directory store per active case; keep source files, manifest, and audit events in the case-managed directory. Provide a portable `.rl` graph export/backup through Relate's documented clone workflow.
-- **Question answering:** deterministic intent routing plus reviewed, parameterized Cypher templates. A local or external LLM is a later optional adapter, disabled by default.
-- **Packaging:** start with a local development server; evaluate Tauri or another signed desktop wrapper after the workflows stabilize.
+- **UI (`@tracecase/web`):** React 18 + TypeScript + Vite 6 (`apps/web`, `http://127.0.0.1:5173`), proxying `/api` requests to the local API service.
+- **Local application service (`@tracecase/local-api`):** Node.js + TypeScript + Fastify v5 (`apps/local-api`, bound to `127.0.0.1:4000` by default).
+- **Graph engine (`@tracecase/graph`):** `@relate/relate@1.2.0` embedded inside `@tracecase/local-api`, with `koffi@^3.3.8` native FFI handle cleanup on `close()`.
+- **Shared contracts (`@tracecase/contracts`):** Typed DTOs and envelopes shared across API and UI.
+- **Persistence (v0.1):** One Relate directory store (`graph/`) per active case under `<dataDir>/cases/<caseId>/`, paired with retained source files, `manifest.json`, `audit.jsonl`, `findings.jsonl`, and verified directory-store backups. Portable `.rl` graph export via Relate's CLI `relate clone` workflow remains **planned** (not yet implemented in code).
+- **Question answering:** Deterministic scored keyword routing (`matchQuestionIntent`) across **5 allowlisted, parameterized Cypher templates** (`ALLOWLISTED_INTENTS`). `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) is an opt-in library module disabled by default (`AI_ADAPTER_ENABLED=true`) and is not exposed over HTTP or UI in v0.1.
+- **Packaging:** Runs as local Node.js/Vite development services in v0.1; a signed desktop wrapper (e.g., Tauri) remains a future evaluation.
 
-### Proposed repository structure
+### Repository structure (actual)
 
 ```text
 TraceCase/
-  AGENTS.md
-  README.md
-  docs/
+  AGENTS.md                        # Persistent workspace rules & claim boundaries
+  LICENSE                          # Apache License, Version 2.0
+  README.md                        # Public GitHub overview & quick start
+  package.json                     # Workspaces, scripts, engines, devDependencies
+  package-lock.json                # Locked dependency tree
+  tsconfig.base.json               # Shared strict TypeScript configuration
+  eslint.config.mjs                # Root ESLint configuration
+  .prettierrc                      # Formatting configuration
+  docs/                            # Contributor & developer specifications
+  fixtures/                        # Synthetic sample CSV/JSON import files
+    sample_support_tickets.csv
+    sample_support_tickets.json
   apps/
-    web/                 # React + TypeScript UI
-    local-api/           # Fastify API and Relate ownership
+    web/                           # React 18 + Vite 6 UI
+      public/                      # Static UI assets & SVG logo
+      src/
+        App.tsx                    # Dual-mode switcher & 7-tab Investigation Workspace
+        LandingPage.tsx            # Overview & interactive sandbox landing page
+        demoData.ts                # Offline synthetic fallback (sha256: null)
+        components/RelateGraph.tsx # Dynamic SVG graph visualizer (75%–160% zoom)
+        index.css
+        landing.css
+      vite.config.ts               # Loopback dev server + /api proxy to 127.0.0.1:4000
+    local-api/                     # Fastify v5 API, CaseManager, Importer, AiAdapter
+      src/
+        index.ts                   # Loopback startup & SIGINT/SIGTERM graceful shutdown
+        server.ts                  # /api/v1 routes, strict CORS, bodyLimit, onClose hook
+        case-manager.ts            # Case dirs, findings.jsonl, audit.jsonl, backup/restore
+        importer.ts                # CSV/JSON preview/commit, fileToken staging, SHA-256
+        ai-adapter.ts              # Opt-in library-only adapter (disabled by default)
+      test/
+        server.test.ts
+        ai-adapter.test.ts
   packages/
-    contracts/           # Shared request/response schemas and types
-    graph/               # Relate store adapter, schema, and query catalog
-    importers/           # CSV/JSON parsing and normalization
-  data/
-    demo/                # Synthetic fixtures only
-  scripts/               # Seed, inspect, backup, and restore commands
+    contracts/                     # Shared TypeScript interfaces & DTOs
+      src/index.ts
+    graph/                         # Embedded Relate wrapper, schema, demo seed, intents
+      src/
+        index.ts
+        relate-store.ts            # RelateStore wrapper + koffi FFI close() cleanup
+        schema.ts                  # CURRENT_SCHEMA_VERSION = 1 & 7 uniqueness constraints
+        demo-seed.ts               # Deterministic Northstar Labs seed & resetCaseData()
+        queries.ts                 # 5 ALLOWLISTED_INTENTS & executeQuestionQuery()
+      test/
+        relate-spike.test.ts
+        relate-schema-demo.test.ts
 ```
 
-Use a workspace package manager with a committed lockfile. Keep this layout small in the first milestone; Antigravity may propose a simpler equivalent if it preserves the UI/API/Relate ownership boundary and explains the trade-off before creating extra packages.
-
-This is an implementation recommendation, not a claim that the product already exists. The Relate Node client is documented for embedded Node.js use and supports `Database.open()` on `:memory:`, directory stores, and `.rl` single-file stores. [Relate Node.js client guide](https://relatedb.ai/docs/guides/embed/node/) · [Store layout guide](https://relatedb.ai/docs/guides/storage/choose-a-store-layout/)
+Note: `CSV/JSON` import parsing and normalization live directly in `apps/local-api/src/importer.ts`, deterministic demo graph seeding lives in `packages/graph/src/demo-seed.ts`, and sample import files live in `fixtures/`.
 
 ## 2. Why Node-embedded Relate for v1
 
-The initial product needs persistent local graph state, safe backups, and a portable graph export. Use a directory store for active work because Relate documents that the CLI can clone a directory store while a writer is using it. Export a single-file `.rl` graph copy when needed. The Node client supports both layouts; browser WASM uses OPFS/in-memory storage and cannot open `.rl` files, so it is not the persistence layer for this workflow. [Node guide](https://relatedb.ai/docs/guides/embed/node/) · [Store layout guide](https://relatedb.ai/docs/guides/storage/choose-a-store-layout/) · [Backup and restore guide](https://relatedb.ai/docs/guides/storage/backup-and-restore/) · [Browser guide](https://relatedb.ai/docs/guides/embed/browser/)
+TraceCase needs persistent local graph state and safe directory-store backups. Relate's Node.js client (`@relate/relate@1.2.0`) supports `:memory:`, directory stores, and `.rl` single-file stores; browser WASM uses OPFS/in-memory storage and cannot open `.rl` files, so persistence stays inside the local Node service. [Node guide](https://relatedb.ai/docs/guides/embed/node/) · [Store layout guide](https://relatedb.ai/docs/guides/storage/choose-a-store-layout/) · [Backup and restore guide](https://relatedb.ai/docs/guides/storage/backup-and-restore/) · [Browser guide](https://relatedb.ai/docs/guides/embed/browser/)
 
 ## 3. Logical components
 
 ```mermaid
 flowchart LR
-  U[Local user] --> UI[React UI]
-  UI -->|loopback HTTP; typed API| API[Local Node service]
-  API --> ING[Import and normalization]
-  API --> Q[Intent router and query catalog]
-  ING --> DB[Relate embedded database]
+  U[Local user] --> UI[React UI: LandingPage + 7-tab Workspace]
+  UI -->|loopback HTTP via Vite /api proxy| API[Local Node service: Fastify v5]
+  API --> ING[Importer: CSV/JSON preview & commit]
+  API --> Q[Intent router & 5 allowlisted templates]
+  ING --> DB[Relate embedded directory store]
   Q --> DB
-  DB --> GRAPH[Evidence subgraph and source references]
-  GRAPH --> ANSWER[Deterministic answer assembly]
+  DB --> GRAPH[Evidence subgraph & SourceRecords]
+  GRAPH --> ANSWER[Deterministic EvidenceEnvelope assembly]
   ANSWER --> API
   API --> UI
-  ING --> FILES[Case-local source files and manifest]
-  API --> AUDIT[Append-only application audit events]
+  ING --> FILES[Case sources/, manifest.json]
+  API --> FINDINGS[Append-only findings.jsonl]
+  API --> AUDIT[Append-only audit.jsonl with 5 MB rotation]
 ```
 
 ### Component responsibilities
 
-#### React UI
+#### React UI (`apps/web`)
 
-- Case list and active-case context.
-- Import preview and field mapping.
-- Question input with supported-intent guidance.
-- Evidence graph, timeline, source-record detail, and review panel.
-- Export and deletion flows.
-- Must not contain Relate file paths, secrets, or unrestricted database access.
+- **Dual-mode navigation (`App.tsx`):** Defaults to `LandingPage.tsx` (overview, hotspot diorama, illustrative 3-tab preview) or launches directly into the Investigation Workspace via `#workspace` / `?view=workspace`.
+- **7-tab Investigation Workspace:** `Overview` (Investigation + `RelateGraph.tsx`), `Evidence` (Evidence Cards), `Timeline`, `Findings` (with `proposed | accepted | edited | rejected` review and `userNotes`), `Sources` (Ingest & Provenance), `Exports` (Audit Reports), and `Operations` (Store Operations).
+- **Dynamic graph visualization (`components/RelateGraph.tsx`):** Renders SVG nodes and edges derived from `EvidenceEnvelope.paths` and `records`, with zoom (`75%–160%`) and click-to-inspect source record modals.
+- **Offline sandbox fallback (`demoData.ts`):** When the local API is unreachable (Vite proxy returns HTTP 503), the workspace switches to `Demo Mode (API Offline)` using synthetic Northstar Labs data with `sha256: null` so offline mode never fabricates byte digests.
+- **Boundary:** Never embeds Relate filesystem paths, secrets, or unrestricted Cypher execution. (Note: interactive column-mapping UI and export redaction preview remain deferred; `Sources` tab currently surfaces a one-click digest-verify button for `file-demo-001`.)
 
-#### Local Node service
+#### Local Node service (`apps/local-api`)
 
-- Owns access to case directories and Relate connections.
-- Validates requests, enforces case-level access, handles imports/exports, and emits structured audit events.
-- Binds to `127.0.0.1` by default and applies an origin/CSRF strategy suitable for a local web UI.
-- Exposes application-specific endpoints, never raw unrestricted Cypher in the normal user API.
+- `CaseManager` owns all case directories, Relate store instances (`openStores`), `manifest.json`, `findings.jsonl`, `audit.jsonl`, backups, and recovery snapshots.
+- Binds to `127.0.0.1:4000` by default (`HOST`, `PORT` env overrides) with strict loopback CORS allowing only no-`Origin` requests or `localhost`/`127.0.0.1` on ports `5173` and `4000`.
+- Enforces `10 MB` Fastify `bodyLimit`, regex sanitization on `caseId` / `sourceFileId` / `backupId`, and omits host filesystem paths (`dataPath`, `backupPath`) from API responses.
+- Surfaces active store lock contention as HTTP `423 STORE_LOCKED` and cleanly checkpoints/closes all open stores via `app.addHook('onClose', ...)`.
 
-#### Import and normalization
+#### Import and normalization (`apps/local-api/src/importer.ts`)
 
-- Parses only allowlisted formats and documented schemas.
-- Produces a preview with validation warnings before graph writes.
-- Stores source-file references and digests; normalizes records into stable source-scoped IDs.
-- Uses idempotent imports and reports duplicate, changed, and skipped records.
+- Accepts `json` and `csv` via base64 preview (`10 MB` byte limit), detects duplicate SHA-256 digests against `manifest.json`, and stages parsed records in memory under a `fileToken` with a 10-minute TTL (`STAGED_TOKEN_TTL_MS`).
+- Automatically maps common field names (`text`/`message`/`summary`/`description`, `timestamp`/`occurredAt`/`date`, `type`/`sourceType`, `complaint`/`category`/`summary`). Interactive user column-mapping UI is not implemented in v0.1.
+- Writes exact source bytes to `sources/<sourceFileId>_<safeFilename>`, commits Relate `SourceFile`, `Customer`, `SourceRecord`, and optional `Complaint` nodes inside a Relate transaction (`beginTransaction` / `commitTransaction` / `rollbackTransaction` + `checkpoint`), unlinks the staged disk file if the transaction rolls back, and updates `manifest.json` only after commit succeeds.
 
-#### Query catalog and answer assembly
+#### Query catalog and answer assembly (`packages/graph/src/queries.ts`)
 
-- Maps supported investigation intents to versioned, reviewed Cypher templates.
-- Binds all user inputs as parameters.
-- Returns structured rows and the evidence subgraph used to form a response.
-- Assembles factual statements only from returned rows; each sentence that asserts a fact carries evidence IDs.
-- Detects no-result and conflicting-result cases.
+- Classifies questions via normalized scored keyword matching (`matchQuestionIntent`) into 5 allowlisted intents:
+  1. `documented_issues_before_churn`
+  2. `unresolved_complaint_timeline`
+  3. `repeated_linked_issues` (currently customer-scoped via `{customerId: $customerId}`)
+  4. `release_linked_issues`
+  5. `support_resolution_timeline`
+- Executes the corresponding parameterized Cypher template with `{ customerId }` bound as a parameter.
+- Builds an `EvidenceEnvelope` containing grounded `claims` (each carrying `evidenceRecordIds`), `paths`, `records`, `summary`, and explicit `limitations`. Unsupported questions return `{ supported: false, message }`; queries with zero matching rows return a no-evidence envelope.
+- `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) provides deterministic claim-grounding verification and normalized injection-pattern filtering behind `AI_ADAPTER_ENABLED=true`, and is currently library-only (not wired to an HTTP route).
 
-#### Relate
+#### Relate (`packages/graph/src/relate-store.ts`)
 
-- Holds the case graph and performs relationship traversal.
-- Does not provide the application's user identity, tenant authorization, cloud clustering, or full deployment security by itself. Those controls belong to the surrounding application and its deployment.
+- Wraps `@relate/relate@1.2.0` (`Database.open`, `db.connect('neo4j')`, `conn.query`, `conn.begin`/`commit`/`rollback`, `db.checkpoint`) and invokes native `koffi` FFI disconnect/close helpers so file locks release deterministically on `close()`.
+- Relate does not provide user authentication, tenant authorization, clustering, or encryption at rest by itself.
 
-## 4. Request and evidence flow
+## 4. Request and evidence flow (v0.1)
 
-1. The UI submits an import request with file bytes through the local API.
-2. The service enforces limits, calculates SHA-256 over the original bytes, writes the original into the case's source folder, and stores an import manifest entry.
-3. The parser returns normalized records and validation results. The UI requires confirmation for warnings and identity merge suggestions.
-4. The service begins a Relate transaction, writes the source record and normalized entities/relationships with stable IDs, commits, and records the application-level import event.
-5. On a question, the intent router classifies it into an allowlisted query type or rejects it as unsupported.
-6. The query catalog runs a parameterized Cypher template against the active case.
-7. The service produces an evidence envelope: answer facts, source record IDs, path relationships, dates, and caveats.
-8. The UI renders the evidence envelope. The user review action is written to the audit log.
-9. Exports are generated from the same evidence envelope and include status and limitations.
+1. The UI calls `POST /api/v1/cases/:caseId/imports/preview` with filename, format (`json` or `csv`), and base64 bytes.
+2. `Importer.preview` enforces the 10 MB limit, hashes raw bytes with SHA-256, checks `manifest.json` for matching digests, and returns `ImportPreviewResponse` with a 10-minute `fileToken`.
+3. On confirmation, `POST /api/v1/cases/:caseId/imports/commit` writes the original bytes to `sources/<sourceFileId>_<safeFilename>`, writes Relate nodes/edges in a transaction, checkpoints, updates `manifest.json`, and appends an `import_file` audit event.
+4. On a question, `POST /api/v1/cases/:caseId/questions` classifies the text via `matchQuestionIntent` (or accepts an explicit `intent`), rejects unsupported inputs, runs the allowlisted Cypher template with bound `$customerId`, persists the resulting `EvidenceEnvelope` to `findings.jsonl`, and logs `ask_question`.
+5. Clicking any citation calls `GET /api/v1/cases/:caseId/records/:recordId` (or falls back to `DEMO_RECORDS_MAP` when offline).
+6. Reviewing a finding via `POST /api/v1/cases/:caseId/findings/:findingId/review` updates status (`proposed | accepted | edited | rejected`) and `userNotes`, appends the updated envelope to `findings.jsonl` (last write wins), and logs `review_finding`.
+7. `GET /api/v1/cases/:caseId/export` assembles a `CaseExportEnvelope` JSON report containing findings, source digests, local timezone, and non-causality / non-admissibility disclaimers.
 
-## 5. Persistence layout
+## 5. Persistence layout (actual)
 
-Proposed per-case layout:
+`CaseManager` resolves `dataDir` from `options.dataDir` or defaults to `path.join(process.cwd(), 'data')` (which is `apps/local-api/data/` when launched via `npm run dev:api`):
 
 ```text
-TraceCaseData/
+<dataDir>/
   cases/
-    <case-id>/
-      graph/                 # Active Relate directory store, including its WAL
+    <caseId>/
+      graph/                 # Active Relate directory store
       sources/
-        <source-id>/original.<ext>
-      manifest.json
-      audit.jsonl
-      exports/
-        graph-export-<timestamp>.rl
+        file-demo-001        # Deterministic Northstar demo JSON bytes (when seeded)
+        <sourceFileId>_<safeFilename>
+      exports/               # Created per case (reserved for file-based exports)
+      manifest.json          # caseId, name, schemaVersion, relateVersion, sources
+      findings.jsonl         # Append-only persisted EvidenceEnvelopes (last write wins)
+      audit.jsonl            # Append-only audit events (rotated at 5 MB)
+  backups/
+    <caseId>/
+      backup-<timestamp>/
+        graph/               # Checkpointed directory-store copy verified read-only
+        manifest.json
+  recovery/
+    <caseId>-<timestamp>/    # Pre-restore snapshot preserved by restoreBackup()
 ```
 
-The precise layout and write/checkpoint/backup behavior must be verified against the selected Relate version. Keep a versioned manifest with the app schema version, Relate version, source records, digest algorithm, and import status. Never hand-edit a Relate store. Follow [OPERATIONS.md](OPERATIONS.md) for the documented clone/restore workflow, and test restores as part of release readiness. The `.rl` export contains the graph only; it does not automatically include source files, the case manifest, or application audit events.
+### Implemented backup vs. planned `.rl` export
 
-Relate permits one writer per store. Its docs allow a directory store to be cloned read-only beside an active writer, while a `.rl` file cannot be cloned or opened while a writer holds it. The engine is single-machine and does not provide clustering. The application must surface locking errors and avoid concurrent writer processes for one case. [Node client guide](https://relatedb.ai/docs/guides/embed/node/) · [Backup and restore guide](https://relatedb.ai/docs/guides/storage/backup-and-restore/) · [Relate limitations](https://relatedb.ai/docs/reference/limitations/)
+- **Implemented in v0.1 (`CaseManager.createBackup` / `restoreBackup`):** Runs `store.checkpoint()`, copies `graph/` and `manifest.json` into `<dataDir>/backups/<caseId>/backup-<ts>/`, opens the **copied** backup store read-only via `RelateStore.open(..., { readOnly: true })` to verify node and relationship counts, and preserves the pre-restore case directory in `<dataDir>/recovery/<caseId>-<ts>/` during restore.
+- **Planned (not yet implemented):** Invoking Relate's `relate clone` CLI to produce standalone `.rl` single-file graph exports under `exports/`. As documented by Relate, a `.rl` file contains graph data only and excludes `sources/`, `manifest.json`, `findings.jsonl`, and `audit.jsonl`.
 
-Relate keeps the open graph in memory and loads the store at open time. Establish supported case-size limits with measured memory and startup benchmarks before company use; do not imply the engine pages large graphs from disk on demand. [Relate storage and durability](https://relatedb.ai/docs/concepts/storage-and-durability/) · [Relate limitations](https://relatedb.ai/docs/reference/limitations/)
+Relate permits one writer per store and keeps the open graph in memory. [Node client guide](https://relatedb.ai/docs/guides/embed/node/) · [Backup and restore guide](https://relatedb.ai/docs/guides/storage/backup-and-restore/) · [Relate limitations](https://relatedb.ai/docs/reference/limitations/) · [Relate storage and durability](https://relatedb.ai/docs/concepts/storage-and-durability/) · [OPERATIONS.md](OPERATIONS.md)
 
-## 6. API outline
-
-Application API (illustrative; finalize and version during implementation):
+## 6. Implemented API routes (`apps/local-api/src/server.ts`)
 
 | Method | Route | Purpose |
 |---|---|---|
-| `GET` | `/api/v1/health` | Local service readiness; no sensitive data |
-| `GET` | `/api/v1/cases` | List local cases |
-| `POST` | `/api/v1/cases` | Create a case |
-| `GET` | `/api/v1/cases/:caseId` | Read case metadata |
-| `POST` | `/api/v1/cases/:caseId/imports/preview` | Validate and preview a file |
-| `POST` | `/api/v1/cases/:caseId/imports` | Commit a confirmed import |
-| `POST` | `/api/v1/cases/:caseId/questions` | Run a supported investigation intent |
-| `GET` | `/api/v1/cases/:caseId/records/:recordId` | Read one source record |
-| `POST` | `/api/v1/cases/:caseId/findings/:findingId/review` | Accept, edit, or reject a finding |
-| `POST` | `/api/v1/cases/:caseId/exports` | Create a reviewed export |
-| `DELETE` | `/api/v1/cases/:caseId` | Delete case after explicit confirmation |
+| `GET` | `/api/v1/health` | Service readiness, version (`0.1.0`), `relateVersion` (`1.2.0`), uptime |
+| `GET` | `/api/v1/cases` | List local cases (auto-seeds `case-alpha` if empty) |
+| `POST` | `/api/v1/cases` | Create a new case |
+| `GET` | `/api/v1/cases/:caseId` | Read case detail (omits host path; returns `423 STORE_LOCKED` if locked) |
+| `DELETE` | `/api/v1/cases/:caseId` | Delete case after exact `confirmation: "DELETE <caseId>"` |
+| `POST` | `/api/v1/cases/:caseId/demo-seed` | Seed deterministic Northstar Labs demo case and source bytes |
+| `GET` | `/api/v1/cases/:caseId/audit` | Read case `audit.jsonl` entries |
+| `POST` | `/api/v1/cases/:caseId/imports/preview` | Validate CSV/JSON (`<= 10 MB`), check SHA-256 duplicates, issue `fileToken` |
+| `POST` | `/api/v1/cases/:caseId/imports/commit` | Commit staged import transactionally into Relate + retain source bytes |
+| `POST` | `/api/v1/cases/:caseId/imports/:sourceFileId/verify-digest` | Recompute SHA-256 of retained disk bytes vs. `manifest.json` |
+| `POST` | `/api/v1/cases/:caseId/questions` | Match/run allowlisted intent, persist finding to `findings.jsonl` |
+| `GET` | `/api/v1/cases/:caseId/records/:recordId` | Fetch `SourceRecord` + `SourceFile` provenance (or linked graph entity) |
+| `POST` | `/api/v1/cases/:caseId/findings/:findingId/review` | Update finding status (`proposed`, `accepted`, `edited`, `rejected`) & `userNotes` |
+| `GET` | `/api/v1/cases/:caseId/findings` | List persisted findings for the case |
+| `GET` | `/api/v1/cases/:caseId/export` | Generate `CaseExportEnvelope` JSON report with disclaimers |
+| `POST` | `/api/v1/cases/:caseId/backup` | Create and read-only verify a checkpointed directory-store backup |
+| `POST` | `/api/v1/cases/:caseId/restore` | Preserve current state to `recovery/` and restore from a verified backup |
 
-Do not expose `POST /query` with arbitrary Cypher to the browser UI. A separate developer-only diagnostic interface, if added, must be disabled in packaged builds and must remain local.
+Unrestricted Cypher endpoints (such as `POST /query`) are intentionally excluded.
 
-## 7. Enterprise-adoption path
+## 7. Deployment stages
 
-### Personal/local release
+### Personal/local release (v0.1 target)
 
-- One user, one machine, local file access, local service, synthetic demo, explicit case files.
-- OS-level disk encryption is recommended; app-managed encryption is a separate design and is not provided by Relate merely because it is embedded.
+- Single user, single machine, local service on `127.0.0.1:4000`, React UI on `127.0.0.1:5173`, synthetic demo or explicit local case files.
+- OS-level disk encryption is recommended; TraceCase does not implement application-managed encryption at rest.
 
-### Team pilot
+### Team pilot & production evaluation (planned — gates defined)
 
-- Pick a supported deployment model (managed workstation app, or organization-managed host with a reverse proxy).
-- Define identity, per-case authorization, file access, encrypted backups, audit retention, upgrade/rollback, and support ownership.
-- Validate the local service's loopback controls, origin policy, token/session behavior, and protection against malicious web pages.
-- Do not expose Relate's Bolt, HTTP, or MCP surfaces to untrusted networks without a separately reviewed secure deployment design.
-
-### Production evaluation
-
-- Benchmark representative case sizes and concurrent users.
-- Confirm whether single-machine/single-writer-per-store behavior fits the deployment. If not, select a different persistence/deployment topology rather than claiming Relate provides clustering.
-- Complete threat modeling, dependency review, security testing, backup/restore exercises, privacy and data-residency review, incident response, and release governance.
-
-Relate's documented limitations describe a one-process, one-machine database with one writer per store and no cluster. Its served surfaces default to loopback and have no TLS; do not treat an exposed service as production-secure by default. [Limitations](https://relatedb.ai/docs/reference/limitations/) · [Security reference](https://relatedb.ai/docs/reference/security/)
+- Require explicit authentication/authorization, CSRF protection beyond Origin/CORS checks, encrypted backups, audit retention policies, benchmarked case-size/memory limits, and organizational security/privacy review.
+- Relate is single-machine/single-writer with no clustering and no built-in TLS on its own serving surfaces. [Limitations](https://relatedb.ai/docs/reference/limitations/) · [Security reference](https://relatedb.ai/docs/reference/security/)
 
 ## 8. Architecture decisions
 
 ### ADR-001: Local Node service owns Relate
 
-**Decision:** Use the Node.js client inside a local service, with a directory store for active work and a `.rl` graph export for portability.  
-**Reason:** The Node client supports both layouts. The official backup guide documents cloning a live directory store, while a `.rl` file needs to be free of open processes before it can be cloned. Browser WASM cannot open `.rl` files.  
-**Trade-off:** A portable `.rl` export is not a complete case archive; source files, manifest, and audit events remain separate and need an explicit archive policy.
+**Decision:** Embed `@relate/relate@1.2.0` inside `@tracecase/local-api` using a persistent directory store per case, with directory-store backup/restore implemented in v0.1 and portable `.rl` CLI export deferred.  
+**Reason:** Browser WASM cannot open `.rl` files and keeps storage in browser OPFS, whereas Node embedding owns disk persistence, locking, and transactional writes cleanly.  
+**Trade-off:** Directory-store backups live under `<dataDir>/backups/<caseId>/`; portable single-file `.rl` archives await CLI integration and an archive manifest policy covering `sources/`, `manifest.json`, `findings.jsonl`, and `audit.jsonl`.
 
 ### ADR-002: Allowlisted query intents
 
-**Decision:** Use deterministic intent routing and parameterized query templates for v1.  
-**Reason:** This constrains query scope, improves reproducibility, and makes evidence references auditable.  
-**Trade-off:** Users cannot ask every conceivable question. Add intent coverage only with documented query behavior and evidence tests.
+**Decision:** Use deterministic keyword scoring (`matchQuestionIntent`) and 5 parameterized Cypher templates for v0.1.  
+**Reason:** Constrains query scope, prevents Cypher injection, and ensures every answer maps deterministically to `SourceRecord` citations.  
+**Trade-off:** Questions outside the 5 intents are declined; expanding coverage requires adding tested templates to `ALLOWLISTED_INTENTS`.
 
 ### ADR-003: No default hosted model
 
-**Decision:** The first release must work without an LLM or network connection.  
-**Reason:** The core value is connected evidence and transparent reasoning, and local-first behavior is a product requirement.  
-**Trade-off:** Initial answers are template-based. Optional model assistance can be considered behind explicit disclosure and policy controls.
+**Decision:** Core v0.1 workflows run without any LLM or external API key. `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) is disabled by default (`AI_ADAPTER_ENABLED=true`) and not exposed over HTTP.  
+**Reason:** Keeps evidence assembly deterministic, offline-capable, and free of unintended outbound data transfers.  
+**Trade-off:** Summaries are template-based until an opt-in adapter UI/route with explicit per-request disclosure is wired.
