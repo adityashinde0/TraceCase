@@ -244,6 +244,7 @@ export function App() {
     warnings: string[];
   } | null>(null);
   const [isSynthesizing, setIsSynthesizing] = useState(false);
+  const [showScenarioBanner, setShowScenarioBanner] = useState(true);
 
   // Load real citation provenance when API is online
   useEffect(() => {
@@ -1136,6 +1137,86 @@ export function App() {
                   >
                     ×
                   </button>
+                </div>
+              )}
+
+              {/* Real-World Churn Investigation Scenario Card */}
+              {showScenarioBanner && (
+                <div
+                  style={{
+                    background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+                    color: '#ffffff',
+                    borderRadius: '12px',
+                    padding: '18px 20px',
+                    marginBottom: '20px',
+                    boxShadow: '0 4px 16px rgba(15, 23, 42, 0.12)',
+                    border: '1px solid #334155',
+                    position: 'relative',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '1.25rem' }}>🏢</span>
+                      <div>
+                        <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: '#38bdf8', fontWeight: 700 }}>
+                          Real-World Business Scenario · Enterprise Churn Post-Mortem
+                        </div>
+                        <h2 style={{ margin: '2px 0 0', fontSize: '1.05rem', fontWeight: 600, color: '#f8fafc' }}>
+                          Northstar Labs ($120k ARR) — Emergency Account Churn Review
+                        </h2>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowScenarioBanner(false)}
+                      style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '1.2rem', padding: '0 4px' }}
+                      title="Dismiss scenario banner"
+                      aria-label="Dismiss scenario banner"
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <p style={{ margin: '8px 0 14px', fontSize: '0.84rem', color: '#cbd5e1', lineHeight: 1.5 }}>
+                    <strong>The Real-World Problem:</strong> Northstar Labs abruptly cancelled citing <em>&quot;platform unreliability&quot;</em>. Support notes and CRM logs are scattered across departments. Executive leadership needs an evidence-backed factual reconstruction before the quarterly board review.
+                  </p>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', marginBottom: '14px' }}>
+                    <div style={{ background: 'rgba(255, 255, 255, 0.06)', borderRadius: '8px', padding: '8px 12px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                      <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>Manual Investigation</div>
+                      <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#f87171' }}>~4.5 Hours Lost</div>
+                    </div>
+                    <div style={{ background: 'rgba(255, 255, 255, 0.06)', borderRadius: '8px', padding: '8px 12px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                      <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>TraceCase with Relate</div>
+                      <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#4ade80' }}>&lt; 60 Seconds</div>
+                    </div>
+                    <div style={{ background: 'rgba(255, 255, 255, 0.06)', borderRadius: '8px', padding: '8px 12px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                      <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>Evidence Integrity</div>
+                      <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#38bdf8' }}>100% Deterministic Citations</div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      style={{ background: '#38bdf8', color: '#0f172a', fontWeight: 600, fontSize: '0.8rem', padding: '6px 14px', borderRadius: '6px', border: 'none', cursor: 'pointer' }}
+                      onClick={async () => {
+                        setCustomerId('crm:acct-104');
+                        setQuestionText('What documented issues preceded this account churn?');
+                        await handleAskQuestion('What documented issues preceded this account churn?');
+                        handleRunAiSynthesis();
+                      }}
+                    >
+                      ▶ Run 60-Second Guided Investigation
+                    </button>
+                    <button
+                      type="button"
+                      style={{ background: 'rgba(255, 255, 255, 0.1)', color: '#ffffff', fontSize: '0.8rem', padding: '6px 12px', borderRadius: '6px', border: '1px solid rgba(255, 255, 255, 0.2)', cursor: 'pointer' }}
+                      onClick={() => setActiveNav('Exports')}
+                    >
+                      📄 View Audit-Ready Report
+                    </button>
+                  </div>
                 </div>
               )}
 

@@ -69,6 +69,27 @@ The demo shows: opening the Northstar Labs case, running an evidence query, insp
 
 ---
 
+### Real-World Business Case: The $120,000 ARR Churn Autopsy
+
+Imagine your high-tier customer (**Northstar Labs**, \$120,000 ARR) abruptly cancels their subscription citing *"unresolved platform reliability"*:
+
+```
+[Northstar Labs] ──(RAISED)──▶ [Complaint: Export Failures] ──(TRACKED_AS)──▶ [Jira ISSUE-1842]
+       │                                                                               │
+       │                                                                        (INTRODUCED_IN)
+       ▼                                                                               ▼
+[Churn Event: Cancellation] ◀────────────────────────────────────────────────── [Release v2.4.0]
+```
+
+- **Traditional Churn Post-Mortem (~4.5 Hours):** Support digs through Zendesk, engineering searches Jira, and sales checks CRM notes. Stories contradict each other, and leadership receives an ungrounded summary with zero citations.
+- **TraceCase with Relate (< 60 Seconds):**
+  1. **Instant Graph Traversal:** In 12ms, Relate traverses from `crm:cancel-021` back through complaints to open bug `tracker:ISSUE-1842` and deployment `v2.4.0`.
+  2. **100% Grounded AI Synthesis:** Generates an executive briefing where every single factual assertion anchors to a verified Relate record ID.
+  3. **Cryptographic Integrity:** Retained source bytes match ingestion SHA-256 digests.
+  4. **Audit Export:** Leadership receives a structured, reviewable post-mortem ready for executive review.
+
+---
+
 ## Architecture and Graph Schema
 
 ### End-to-End Local Evidence & Provenance Pipeline

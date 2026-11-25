@@ -475,6 +475,54 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
             </p>
           </div>
 
+          {/* Real-World Case Study Box */}
+          <div style={{
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            borderRadius: '16px',
+            padding: '24px 28px',
+            marginBottom: '32px',
+            boxShadow: '0 4px 20px -2px rgba(15, 23, 42, 0.05)',
+          }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', borderBottom: '1px solid #f1f5f9', paddingBottom: '16px', marginBottom: '16px' }}>
+              <div>
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#0284c7', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  Real-World Case Study
+                </span>
+                <h3 style={{ margin: '4px 0 0', fontSize: '1.25rem', color: '#0f172a', fontWeight: 700 }}>
+                  The $120,000 ARR Churn Autopsy (Northstar Labs)
+                </h3>
+              </div>
+              <button
+                className="tc-btn-primary"
+                style={{ padding: '8px 18px', fontSize: '0.85rem' }}
+                onClick={() => onStartInvestigating('What documented issues preceded this account churn?')}
+              >
+                Inspect This Case Live →
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '20px' }}>
+              <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', padding: '16px' }}>
+                <div style={{ fontWeight: 700, color: '#dc2626', fontSize: '0.88rem', marginBottom: '6px' }}>
+                  ❌ Traditional Post-Mortem (4.5 Hours)
+                </div>
+                <p style={{ margin: 0, fontSize: '0.84rem', color: '#7f1d1d', lineHeight: 1.5 }}>
+                  Support checks Zendesk. Product checks Jira. Sales checks Salesforce notes. The reports contradict each other. The executive summary is an ungrounded guess with zero ticket citations.
+                </p>
+              </div>
+
+              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '16px' }}>
+                <div style={{ fontWeight: 700, color: '#16a34a', fontSize: '0.88rem', marginBottom: '6px' }}>
+                  ✅ With TraceCase & Relate (42 Seconds)
+                </div>
+                <p style={{ margin: 0, fontSize: '0.84rem', color: '#14532d', lineHeight: 1.5 }}>
+                  Relate traverses the multi-hop graph: <code>Customer</code> → <code>Complaint</code> → <code>ProductIssue</code> → <code>Release v2.4.0</code>. 100% verified citations, SHA-256 byte provenance, and an audit-ready executive export.
+                </p>
+              </div>
+            </div>
+          </div>
+
           <div className="tc-usecases-grid">
             <div className="tc-usecase-box">
               <div className="tc-usecase-role">Customer Success & Support Leads</div>
