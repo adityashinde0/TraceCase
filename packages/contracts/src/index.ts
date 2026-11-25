@@ -222,3 +222,17 @@ export interface RestoreResponse {
   relationshipCount: number;
   message: string;
 }
+
+// AI Grounded Synthesis
+export interface AiSynthesisRequest {
+  findingId?: string;
+  envelope?: EvidenceEnvelope;
+  userOptIn: boolean;
+}
+
+export interface AiSynthesisResponse {
+  explanation: string;
+  groundedClaimCount: number;
+  isGrounded: boolean;
+  warnings: string[];
+}

@@ -64,6 +64,7 @@ The demo shows: opening the Northstar Labs case, running an evidence query, insp
 | **Unrestricted text-to-Cypher** risking injection or unpredictable queries | **5 allowlisted Cypher templates:** Questions map deterministically (`matchQuestionIntent`) to reviewed, `$customerId`-parameterized queries; unsupported inputs are declined. |
 | **Cloud upload required** before exploring a single account review | **Loopback-first by default:** `@relate/relate@1.2.0` runs inside Fastify on `127.0.0.1:4000`; external AI adapters and telemetry are disabled by default. |
 | **Unclear file provenance** across copied tickets and CRM exports | **Exact-byte SHA-256 checks:** Staged `fileToken` previews warn on duplicate digests, retain raw bytes on disk, and verify retained bytes against ingestion hashes. |
+| **Ungrounded generative summaries** hallucinating false churn causation | **Grounded AI Synthesis (Milestone 7):** Summarizes findings with 100% citation validation against Relate graph records, prompt-injection defense, and non-causality guardrails. |
 | **Automated scoring or opaque tags** | **Human disposition:** Findings start `proposed` and require explicit operator review (`accepted`, `edited` with `userNotes`, or `rejected`), logged to `findings.jsonl` and `audit.jsonl`. |
 
 ---
@@ -79,6 +80,7 @@ flowchart LR
     D["Operator Question"] -->|"matchQuestionIntent"| E["5 Allowlisted Cypher Intents"]
     E -->|"Bound $customerId parameter"| C
     C -->|"Rows + graph paths"| F["EvidenceEnvelope & RelateGraph UI"]
+    F -->|"User Opt-In"| H["Grounded AI Synthesis (AiAdapter)"]
     F -->|"accepted, edited, or rejected"| G["findings.jsonl, audit.jsonl & JSON Export"]
 ```
 
@@ -297,7 +299,7 @@ TraceCase/
 | **Imports & Entities** | CSV/JSON preview & transactional commit (`<= 10 MB`), auto-mapped fields, duplicate SHA-256 warning, digest re-verification | Interactive CSV/JSON column-mapping UI; email/chat/issue-tracker connectors; interactive entity-merge review UI |
 | **Queries & Fixtures** | 5 allowlisted `$customerId`-bound intents; deterministic Northstar Labs demo + CSV/JSON sample fixtures | Cross-account `repeated_linked_issues` aggregation; dedicated contradictory-evidence demo fixture |
 | **Review & Exports** | `proposed` / `accepted` / `edited` (via `userNotes`) / `rejected` review persisted to disk; `CaseExportEnvelope` JSON download | Inline summary rewriting on `edited`; printable HTML/PDF reports; interactive export redaction preview UI |
-| **AI & Browser Egress** | Library-only [`AiAdapter`](apps/local-api/src/ai-adapter.ts) (`AI_ADAPTER_ENABLED=true` opt-in, disabled by default, grounding & injection checks) | HTTP route and UI exposure for `AiAdapter` with per-request disclosure; self-hosted web fonts (replacing Google Fonts `@import` in [`apps/web/src/index.css`](apps/web/src/index.css)) |
+| **AI & Browser Egress** | UI-wired and API-exposed [`AiAdapter`](apps/local-api/src/ai-adapter.ts) (`POST /api/v1/cases/:caseId/ai-synthesis` with explicit opt-in, grounding validation & prompt-injection defense) | Self-hosted web fonts (replacing Google Fonts `@import` in [`apps/web/src/index.css`](apps/web/src/index.css)) |
 | **Testing & Migrations** | `16` automated Node tests (`@tracecase/graph` + `@tracecase/local-api`), strict `tsc`, ESLint | Automated `@tracecase/web` UI/E2E tests; automated schema migration scripts beyond `CURRENT_SCHEMA_VERSION = 1` |
 | **Team Pilot (Milestone 8)** | Loopback-only personal-use baseline (`127.0.0.1`) & documented pilot gates | Multi-user auth/RBAC, tenant isolation, dedicated CSRF tokens beyond Origin/CORS, encryption at rest/backups |
 

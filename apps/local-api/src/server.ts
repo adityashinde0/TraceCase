@@ -10,10 +10,13 @@ import {
   CaseExportEnvelope,
   SourceFile,
   VALID_FINDING_STATUSES,
+  AiSynthesisRequest,
+  AiSynthesisResponse,
 } from '@tracecase/contracts';
 import { executeQuestionQuery, matchQuestionIntent } from '@tracecase/graph';
 import { CaseManager } from './case-manager.js';
 import { Importer } from './importer.js';
+import { AiAdapter } from './ai-adapter.js';
 
 export interface ServerOptions {
   host?: string;
@@ -490,6 +493,68 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
       const { caseId } = request.params;
       const findings = caseManager.loadFindings(caseId);
       return { caseId, findings: Array.from(findings.values()) };
+    },
+  );
+
+  // ─── Grounded AI Synthesis (Milestone 7 Exposed with Explicit User Opt-In) ───
+  app.post<{
+    Params: { caseId: string };
+    Body: AiSynthesisRequest;
+    Reply: AiSynthesisResponse | { error: string; message: string };
+  }>(
+    '/api/v1/cases/:caseId/ai-synthesis',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['userOptIn'],
+          properties: {
+            userOptIn: { type: 'boolean' },
+            findingId: { type: 'string' },
+            envelope: { type: 'object' },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { caseId } = request.params;
+      const { userOptIn, findingId, envelope } = (request.body || {}) as AiSynthesisRequest;
+
+      if (!userOptIn) {
+        return reply.code(400).send({
+          error: 'OPT_IN_REQUIRED',
+          message: 'Explicit user opt-in required before executing AI synthesis.',
+        });
+      }
+
+      let targetEnvelope: EvidenceEnvelope | null = envelope || null;
+      if (!targetEnvelope && findingId) {
+        const findings = caseManager.loadFindings(caseId);
+        targetEnvelope = findings.get(findingId) || null;
+      }
+
+      if (!targetEnvelope) {
+        return reply.code(404).send({
+          error: 'ENVELOPE_NOT_FOUND',
+          message: 'Evidence envelope could not be located for synthesis.',
+        });
+      }
+
+      try {
+        const adapter = new AiAdapter({ enabled: true });
+        const result = await adapter.summarizeFinding(targetEnvelope);
+        await caseManager.logAudit(caseId, 'ask_question', {
+          actionDetail: 'ai_synthesis_generated',
+          isGrounded: result.isGrounded,
+          claimCount: result.groundedClaimCount,
+        });
+        return result;
+      } catch (err: unknown) {
+        return reply.code(500).send({
+          error: 'AI_SYNTHESIS_FAILED',
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
     },
   );
 

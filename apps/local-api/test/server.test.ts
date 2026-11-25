@@ -69,6 +69,21 @@ test('Local API: Full case lifecycle, imports, evidence query, review, backup, a
     const findingId = qData.evidenceEnvelope.findingId;
     const firstRecordId = qData.evidenceEnvelope.records[0].recordId;
 
+    // 5b. Grounded AI synthesis with explicit opt-in (Milestone 7)
+    const aiRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases/case-alpha/ai-synthesis',
+      payload: {
+        findingId,
+        userOptIn: true,
+      },
+    });
+    assert.equal(aiRes.statusCode, 200);
+    const aiData = JSON.parse(aiRes.body);
+    assert.equal(aiData.isGrounded, true);
+    assert.ok(aiData.groundedClaimCount > 0);
+    assert.ok(aiData.explanation.includes('Documented context'));
+
     // 6. Fetch raw source record for citation drawer
     const recordRes = await app.inject({
       method: 'GET',
