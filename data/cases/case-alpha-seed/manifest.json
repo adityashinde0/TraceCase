@@ -1,0 +1,19 @@
+{
+  "caseId": "case-alpha",
+  "name": "Northstar Labs — Churn Review",
+  "schemaVersion": 1,
+  "relateVersion": "1.2.0",
+  "createdAt": "2026-11-24T12:29:25.841Z",
+  "updatedAt": "2026-11-24T12:29:26.771Z",
+  "sources": {
+    "file-demo-001": {
+      "sourceFileId": "file-demo-001",
+      "filename": "northstar-demo.json",
+      "sha256": null,
+      "sizeBytes": 1024,
+      "importedAt": "2026-11-19T00:00:00Z",
+      "mediaType": "application/json"
+    }
+  },
+  "findings": {}
+}

@@ -1,0 +1,251 @@
+{
+  "format_version": 5,
+  "next_node_id": 9,
+  "next_rel_id": 13,
+  "checkpoint_lsn": 16,
+  "commit_ts": 23,
+  "node_parts": [
+    {
+      "path": "nodes/0-262144-12b1b340fde173ed3f6ad4c96636dc82.parquet",
+      "id_lo": 0,
+      "id_hi": 262144,
+      "rows": 9,
+      "bytes": 1981
+    }
+  ],
+  "rel_parts": [
+    {
+      "path": "relationships/0-262144-8a559e2fe5d4c438e49048745cf21933.parquet",
+      "id_lo": 0,
+      "id_hi": 262144,
+      "rows": 13,
+      "bytes": 1574
+    }
+  ],
+  "bytes_per_node": 220.11111111111111,
+  "bytes_per_rel": 121.07692307692308,
+  "codec": "parquet",
+  "indexes": [
+    {
+      "name": "constraint_unique_Case_caseId",
+      "label": "Case",
+      "property": "caseId#RANGE#constraint_unique_Case_caseId"
+    },
+    {
+      "name": "constraint_unique_ChurnEvent_churnEventId",
+      "label": "ChurnEvent",
+      "property": "churnEventId#RANGE#constraint_unique_ChurnEvent_churnEventId"
+    },
+    {
+      "name": "constraint_unique_Complaint_complaintId",
+      "label": "Complaint",
+      "property": "complaintId#RANGE#constraint_unique_Complaint_complaintId"
+    },
+    {
+      "name": "constraint_unique_Customer_customerId",
+      "label": "Customer",
+      "property": "customerId#RANGE#constraint_unique_Customer_customerId"
+    },
+    {
+      "name": "constraint_unique_ProductIssue_issueId",
+      "label": "ProductIssue",
+      "property": "issueId#RANGE#constraint_unique_ProductIssue_issueId"
+    },
+    {
+      "name": "constraint_unique_SourceFile_sourceFileId",
+      "label": "SourceFile",
+      "property": "sourceFileId#RANGE#constraint_unique_SourceFile_sourceFileId"
+    },
+    {
+      "name": "constraint_unique_SourceRecord_recordId",
+      "label": "SourceRecord",
+      "property": "recordId#RANGE#constraint_unique_SourceRecord_recordId"
+    }
+  ],
+  "constraints": [
+    {
+      "name": "constraint_unique_Case_caseId",
+      "relationship": false,
+      "label": "Case",
+      "properties": [
+        "caseId"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "constraint_unique_ChurnEvent_churnEventId",
+      "relationship": false,
+      "label": "ChurnEvent",
+      "properties": [
+        "churnEventId"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "constraint_unique_Complaint_complaintId",
+      "relationship": false,
+      "label": "Complaint",
+      "properties": [
+        "complaintId"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "constraint_unique_Customer_customerId",
+      "relationship": false,
+      "label": "Customer",
+      "properties": [
+        "customerId"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "constraint_unique_ProductIssue_issueId",
+      "relationship": false,
+      "label": "ProductIssue",
+      "properties": [
+        "issueId"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "constraint_unique_SourceFile_sourceFileId",
+      "relationship": false,
+      "label": "SourceFile",
+      "properties": [
+        "sourceFileId"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "constraint_unique_SourceRecord_recordId",
+      "relationship": false,
+      "label": "SourceRecord",
+      "properties": [
+        "recordId"
+      ],
+      "kind": "unique",
+      "property_type": null
+    }
+  ],
+  "theater": {
+    "databases": {
+      "neo4j": [
+        25,
+        false
+      ],
+      "system": [
+        25,
+        false
+      ],
+      "system_ontologies": [
+        25,
+        false
+      ]
+    },
+    "index_details": {
+      "constraint_unique_Case_caseId": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Case"
+        ],
+        "properties": [
+          "caseId"
+        ],
+        "with_properties": []
+      },
+      "constraint_unique_ChurnEvent_churnEventId": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "ChurnEvent"
+        ],
+        "properties": [
+          "churnEventId"
+        ],
+        "with_properties": []
+      },
+      "constraint_unique_Complaint_complaintId": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Complaint"
+        ],
+        "properties": [
+          "complaintId"
+        ],
+        "with_properties": []
+      },
+      "constraint_unique_Customer_customerId": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Customer"
+        ],
+        "properties": [
+          "customerId"
+        ],
+        "with_properties": []
+      },
+      "constraint_unique_ProductIssue_issueId": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "ProductIssue"
+        ],
+        "properties": [
+          "issueId"
+        ],
+        "with_properties": []
+      },
+      "constraint_unique_SourceFile_sourceFileId": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "SourceFile"
+        ],
+        "properties": [
+          "sourceFileId"
+        ],
+        "with_properties": []
+      },
+      "constraint_unique_SourceRecord_recordId": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "SourceRecord"
+        ],
+        "properties": [
+          "recordId"
+        ],
+        "with_properties": []
+      }
+    },
+    "index_options": {
+      "constraint_unique_Case_caseId": {},
+      "constraint_unique_ChurnEvent_churnEventId": {},
+      "constraint_unique_Complaint_complaintId": {},
+      "constraint_unique_Customer_customerId": {},
+      "constraint_unique_ProductIssue_issueId": {},
+      "constraint_unique_SourceFile_sourceFileId": {},
+      "constraint_unique_SourceRecord_recordId": {}
+    },
+    "graph_types": {},
+    "current_graph_type": {
+      "node_types": [],
+      "edge_types": [],
+      "constraints": [],
+      "drop_constraint_names": []
+    },
+    "derived_constraints": {}
+  },
+  "query_engine": "in-memory",
+  "write_engine": "local"
+}

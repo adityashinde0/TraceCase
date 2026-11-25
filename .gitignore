@@ -16,6 +16,7 @@ build/
 TraceCaseData/
 cases/
 data/cases/
+!data/cases/case-alpha-seed/
 sources/
 exports/
 *.rl
