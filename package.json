@@ -13,6 +13,7 @@
     "apps/*"
   ],
   "scripts": {
+    "dev": "npm run dev:web",
     "dev:api": "npm run dev --workspace=@tracecase/local-api",
     "dev:web": "npm run dev --workspace=@tracecase/web",
     "build": "npm run build --workspaces --if-present",
@@ -21,7 +22,6 @@
     "test": "npm run test --workspaces --if-present"
   },
   "devDependencies": {
-    "@esbuild/linux-x64": "^0.28.2",
     "@eslint/js": "^9.20.0",
     "@rollup/wasm-node": "^4.68.8",
     "eslint": "^9.20.0",

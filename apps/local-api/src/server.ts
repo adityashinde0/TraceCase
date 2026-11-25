@@ -95,7 +95,16 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
   // ─── Case Lifecycle ───────────────────────────────────────────────────────
 
   app.get('/api/v1/cases', async () => {
-    const cases = await caseManager.listCases();
+    let cases = await caseManager.listCases();
+    // Auto-initialize demo case if no cases exist yet (for instant onboarding)
+    if (cases.length === 0) {
+      try {
+        await caseManager.seedDemo('case-alpha');
+        cases = await caseManager.listCases();
+      } catch {
+        // Non-fatal if auto-seed fails
+      }
+    }
     return { cases, total: cases.length };
   });
 
@@ -379,14 +388,43 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
         { recordId },
       );
 
-      if (res.rows.length === 0) {
-        return reply.code(404).send({
-          error: 'RECORD_NOT_FOUND',
-          message: `Record "${recordId}" not found.`,
-        });
+      if (res.rows.length > 0) {
+        return res.rows[0];
       }
 
-      return res.rows[0];
+      // If not a SourceRecord directly, check for ProductIssue, Complaint, ChurnEvent, or Customer in graph
+      const nodeRes = store.query(
+        `MATCH (n) WHERE n.recordId = $recordId OR n.issueId = $recordId OR n.complaintId = $recordId OR n.churnEventId = $recordId OR n.customerId = $recordId
+         OPTIONAL MATCH (n)-[:SUPPORTED_BY|DOCUMENTED_IN]->(r:SourceRecord)
+         OPTIONAL MATCH (f:SourceFile)-[:CONTAINS_RECORD]->(r)
+         RETURN n, labels(n) AS labels, r, f LIMIT 1`,
+        { recordId },
+      );
+
+      if (nodeRes.rows.length > 0) {
+        const row = nodeRes.rows[0];
+        const n = row.n as Record<string, unknown>;
+        const r = row.r as Record<string, unknown> | null;
+        const f = row.f as Record<string, unknown> | null;
+        const labels = (row.labels as string[]) || [];
+        const label = labels[0] || 'GraphEntity';
+
+        return {
+          recordId,
+          sourceType: label.toLowerCase(),
+          externalId: (n.externalId || recordId) as string,
+          occurredAt: (n.occurredAt || n.openedAt || n.observedAt || 'Documented in graph') as string,
+          text: (n.text || n.summary || n.title || n.statedReason || `Verified entity ${recordId} in Relate case graph.`) as string,
+          sourceFileId: (f?.sourceFileId || r?.sourceFileId || 'file-demo-001') as string,
+          filename: (f?.filename || 'northstar-demo.json') as string,
+          sha256: (f?.sha256 || null) as string | null,
+        };
+      }
+
+      return reply.code(404).send({
+        error: 'RECORD_NOT_FOUND',
+        message: `Record "${recordId}" not found.`,
+      });
     } catch (err: unknown) {
       return reply.code(500).send({
         error: 'RECORD_FETCH_FAILED',

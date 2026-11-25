@@ -11,6 +11,18 @@ import {
   SourceRecord,
 } from '@tracecase/contracts';
 import './index.css';
+import { LandingPage } from './LandingPage';
+import './landing.css';
+import { RelateGraph } from './components/RelateGraph';
+import {
+  DEMO_CUSTOMERS,
+  DEMO_RECORDS_MAP,
+  DemoRecordDetail,
+  buildSyntheticEnvelope,
+  formatShortDate,
+  formatSourceTypeLabel,
+  formatTextDates,
+} from './demoData';
 
 // SVG Icons
 function IconHome() {
@@ -134,6 +146,33 @@ function IconDocument() {
   );
 }
 
+function IconCheck({ size = 14, className = '' }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className} style={{ display: 'inline-block', verticalAlign: 'middle' }}>
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  );
+}
+
+function IconX({ size = 14, className = '' }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className} style={{ display: 'inline-block', verticalAlign: 'middle' }}>
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+  );
+}
+
+function IconAlertTriangle({ size = 16, className = '' }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} style={{ display: 'inline-block', verticalAlign: 'middle' }}>
+      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+      <line x1="12" y1="9" x2="12" y2="13" />
+      <line x1="12" y1="17" x2="12.01" y2="17" />
+    </svg>
+  );
+}
+
 type NavSection = 'Overview' | 'Evidence' | 'Timeline' | 'Findings' | 'Sources' | 'Exports' | 'Operations';
 
 export function App() {
@@ -142,6 +181,12 @@ export function App() {
   const [activeCaseId, setActiveCaseId] = useState<string>('case-alpha');
   const [activeCaseDetail, setActiveCaseDetail] = useState<CaseDetail | null>(null);
   const [activeNav, setActiveNav] = useState<NavSection>('Overview');
+  const [viewMode, setViewMode] = useState<'landing' | 'app'>(() => {
+    if (typeof window !== 'undefined' && (window.location.hash === '#workspace' || window.location.search.includes('view=workspace'))) {
+      return 'app';
+    }
+    return 'landing';
+  });
 
   // Investigation state
   const [questionText, setQuestionText] = useState('What documented issues preceded this account churn?');
@@ -151,17 +196,21 @@ export function App() {
   const [queryMessage, setQueryMessage] = useState<string | null>(null);
   const [findingStatus, setFindingStatus] = useState<FindingStatus>('proposed');
   const [findingBannerStatus, setFindingBannerStatus] = useState<string>('Evidence found');
+  const [activeCitationRecordId, setActiveCitationRecordId] = useState<string>('support:msg-318');
 
   // Modals & Drawers
-  const [modalType, setModalType] = useState<'import' | 'export' | 'record' | 'newcase' | null>(null);
-  const [selectedRecord, setSelectedRecord] = useState<{
-    recordId: string;
-    title: string;
-    sourceType: string;
-    date: string;
-    content: string;
+  const [modalType, setModalType] = useState<
+    'import' | 'export' | 'record' | 'newcase' | 'reviewNotes' | 'deleteCase' | null
+  >(null);
+  const [selectedRecord, setSelectedRecord] = useState<DemoRecordDetail | null>(null);
+  const [activeCitationMeta, setActiveCitationMeta] = useState<{
     filename: string;
-    sha256?: string;
+    sha256: string | null;
+  } | null>(null);
+  const [verifiedFiles, setVerifiedFiles] = useState<Record<string, 'verified' | 'mismatch'>>({});
+  const [actionBanner, setActionBanner] = useState<{
+    tone: 'info' | 'warning' | 'error';
+    text: string;
   } | null>(null);
 
   // Import state
@@ -172,41 +221,104 @@ export function App() {
   const [importResult, setImportResult] = useState<string | null>(null);
   const [digestStatus, setDigestStatus] = useState<string | null>(null);
 
-  // New Case modal state
+  // New Case / Review Notes / Delete Case modal state
   const [newCaseName, setNewCaseName] = useState('');
+  const [reviewNoteDraft, setReviewNoteDraft] = useState('');
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Findings list & export state
   const [caseFindings, setCaseFindings] = useState<EvidenceEnvelope[]>([]);
   const [exportedReport, setExportedReport] = useState<CaseExportEnvelope | null>(null);
+  const [isOfflineExportPreview, setIsOfflineExportPreview] = useState(false);
 
   // Operations state
   const [backups, setBackups] = useState<BackupSummary[]>([]);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
 
-  // Load service health & cases on mount
+  // Load real citation provenance when API is online
   useEffect(() => {
-    fetch('/api/v1/health')
-      .then((res) => res.json())
-      .then((data: HealthResponse) => setHealth(data))
+    if (!health || viewMode !== 'app' || !activeCaseId || !activeCitationRecordId) {
+      setActiveCitationMeta(null);
+      return;
+    }
+
+    let cancelled = false;
+    fetch(`/api/v1/cases/${activeCaseId}/records/${encodeURIComponent(activeCitationRecordId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setActiveCitationMeta({
+          filename: data.filename || 'northstar-demo.json',
+          sha256: typeof data.sha256 === 'string' && data.sha256.length > 0 ? data.sha256 : null,
+        });
+      })
       .catch(() => {
-        // Ignore network failure when fetching health
+        if (!cancelled) setActiveCitationMeta(null);
       });
 
-    loadCases();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [health, viewMode, activeCaseId, activeCitationRecordId]);
+
+  // Load service health & cases when workspace mode is active
+  useEffect(() => {
+    if (viewMode === 'app') {
+      fetch('/api/v1/health')
+        .then((res) => {
+          if (!res.ok) throw new Error('Health check failed');
+          return res.json();
+        })
+        .then((data: HealthResponse) => setHealth(data))
+        .catch(() => {
+          setHealth(null);
+        });
+
+      loadCases();
+    }
+  }, [viewMode]);
 
   const loadCases = async () => {
     try {
       const res = await fetch('/api/v1/cases');
-      const data = await res.json();
-      const loadedCases: CaseSummary[] = data.cases || [];
-      setCases(loadedCases);
-      if (loadedCases.length > 0) {
-        selectCase(loadedCases[0].caseId);
+      if (res.ok) {
+        const data = await res.json();
+        const loadedCases: CaseSummary[] = data.cases || [];
+        setCases(loadedCases);
+        if (loadedCases.length > 0) {
+          selectCase(loadedCases[0].caseId);
+        } else {
+          handleSeedDemo();
+        }
+      } else {
+        enableOfflineDemo();
       }
     } catch {
-      // Ignore network failure
+      enableOfflineDemo();
     }
+  };
+
+  const enableOfflineDemo = () => {
+    const defaultCase: CaseSummary = {
+      caseId: 'case-alpha',
+      name: 'Northstar Labs — Churn Review',
+      schemaVersion: 1,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      customerCount: 1,
+      sourceFileCount: 1,
+      recordCount: 2,
+      status: 'active',
+    };
+    setCases([defaultCase]);
+    setActiveCaseId('case-alpha');
+    setActiveCaseDetail({
+      ...defaultCase,
+      isLocked: true,
+    });
+    // Auto-run primary question in offline demo
+    handleAskQuestion('What documented issues preceded this account churn?');
   };
 
   const selectCase = async (caseId: string) => {
@@ -220,8 +332,12 @@ export function App() {
         setActiveCaseDetail(detail);
       }
       loadFindings(caseId);
+      // Auto-query primary question if opening Northstar demo case
+      setTimeout(() => {
+        handleAskQuestion('What documented issues preceded this account churn?');
+      }, 50);
     } catch {
-      // Ignore network failure
+      enableOfflineDemo();
     }
   };
 
@@ -237,6 +353,17 @@ export function App() {
     }
   };
 
+  const deriveEvidenceBanner = (env: EvidenceEnvelope): string => {
+    if (env.status === 'accepted') return 'Finding accepted';
+    if (env.status === 'rejected') return 'Finding rejected';
+    if (env.status === 'edited') return 'Finding edited';
+    if (env.records.length === 0) return 'No evidence found';
+    if (env.limitations.some((l) => l.toLowerCase().includes('incomplete'))) {
+      return 'Evidence incomplete';
+    }
+    return 'Evidence found';
+  };
+
   // Run Allowlisted Question Query
   const handleAskQuestion = async (customQ?: string) => {
     const q = customQ || questionText;
@@ -245,49 +372,76 @@ export function App() {
     setIsQuerying(true);
     setQueryMessage(null);
 
+    const targetCustomer = customerId.trim() || 'crm:acct-104';
+
     try {
       const res = await fetch(`/api/v1/cases/${activeCaseId}/questions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           questionText: q.trim(),
-          customerId: customerId.trim() || 'crm:acct-104',
+          customerId: targetCustomer,
         }),
       });
+
+      if (!res.ok) {
+        throw new Error(`Server returned ${res.status}`);
+      }
 
       const data = await res.json();
       if (data.supported && data.evidenceEnvelope) {
         const env: EvidenceEnvelope = data.evidenceEnvelope;
         setEnvelope(env);
         setFindingStatus(env.status);
-        if (env.status === 'accepted') {
-          setFindingBannerStatus('Finding accepted');
-        } else if (env.status === 'rejected') {
-          setFindingBannerStatus('Finding rejected');
-        } else {
-          setFindingBannerStatus('Evidence found');
+        setFindingBannerStatus(deriveEvidenceBanner(env));
+        if (env.records && env.records.length > 0) {
+          setActiveCitationRecordId(env.records[0].recordId);
         }
         loadFindings(activeCaseId);
       } else {
         setQueryMessage(data.message || 'Question is outside allowlisted intents.');
       }
-    } catch (err: unknown) {
-      setQueryMessage(`Failed to execute query: ${err instanceof Error ? err.message : String(err)}`);
+    } catch {
+      // Graceful offline demo fallback with honest intent matching
+      const env = buildSyntheticEnvelope(q.trim(), targetCustomer);
+      if (!env) {
+        setQueryMessage(
+          'Question is outside allowlisted investigation intents. Try one of the 5 preset queries (churn issues, complaint timeline, repeated issues, release links, or support handling).',
+        );
+      } else {
+        setEnvelope(env);
+        setFindingStatus(env.status);
+        setFindingBannerStatus(deriveEvidenceBanner(env));
+        if (env.records && env.records.length > 0) {
+          setActiveCitationRecordId(env.records[0].recordId);
+        }
+        setCaseFindings((prev) => [env, ...prev.filter((f) => f.findingId !== env.findingId)]);
+      }
     } finally {
       setIsQuerying(false);
     }
   };
 
   // Review finding (Accept / Reject / Edit)
-  const handleReviewFinding = async (status: FindingStatus) => {
+  const applyReviewDecision = async (status: FindingStatus, userNotes?: string) => {
     if (!activeCaseId) return;
     const targetFindingId = envelope?.findingId || 'finding-001';
 
-    let userNotes: string | undefined = undefined;
-    if (status === 'edited') {
-      const promptRes = window.prompt('Add reviewer edit/annotation note:');
-      if (!promptRes) return;
-      userNotes = promptRes;
+    setFindingStatus(status);
+    if (status === 'accepted') {
+      setFindingBannerStatus('Finding accepted');
+    } else if (status === 'rejected') {
+      setFindingBannerStatus('Finding rejected');
+    } else if (status === 'edited') {
+      setFindingBannerStatus('Finding edited');
+    } else {
+      setFindingBannerStatus('Evidence found');
+    }
+
+    if (envelope) {
+      const updatedEnv = { ...envelope, status, userNotes: userNotes ?? envelope.userNotes };
+      setEnvelope(updatedEnv);
+      setCaseFindings((prev) => [updatedEnv, ...prev.filter((f) => f.findingId !== targetFindingId)]);
     }
 
     try {
@@ -301,25 +455,27 @@ export function App() {
       );
 
       if (res.ok) {
-        const updated = await res.json();
-        setFindingStatus(updated.status);
-        if (updated.status === 'accepted') {
-          setFindingBannerStatus('Finding accepted');
-        } else if (updated.status === 'rejected') {
-          setFindingBannerStatus('Finding rejected');
-        } else if (updated.status === 'edited') {
-          setFindingBannerStatus(`Edited: ${updated.userNotes || ''}`);
-        } else {
-          setFindingBannerStatus('Evidence found');
-        }
-        if (envelope) {
-          setEnvelope({ ...envelope, status: updated.status, userNotes: updated.userNotes });
-        }
         loadFindings(activeCaseId);
       }
     } catch {
-      // Ignore network failure
+      // Offline fallback: already updated local state
     }
+  };
+
+  const handleReviewFinding = (status: FindingStatus) => {
+    if (status === 'edited') {
+      setReviewNoteDraft(envelope?.userNotes || '');
+      setModalType('reviewNotes');
+      return;
+    }
+    void applyReviewDecision(status, envelope?.userNotes);
+  };
+
+  const submitReviewNote = () => {
+    const trimmed = reviewNoteDraft.trim();
+    if (!trimmed) return;
+    setModalType(null);
+    void applyReviewDecision('edited', trimmed);
   };
 
   // Open Citation / Source Record Detail
@@ -338,34 +494,26 @@ export function App() {
           date: record.occurredAt || 'Documented at ingestion',
           content: record.text,
           filename: record.filename || 'northstar-demo.json',
-          sha256: record.sha256 || '8f4e2b08c9d4e5f6a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4',
+          sha256: typeof record.sha256 === 'string' && record.sha256.length > 0 ? record.sha256 : null,
         });
         setModalType('record');
-      } else {
-        // Fallback demo record if not yet seeded
-        setSelectedRecord({
-          recordId,
-          title: `Support Message — ${recordId}`,
-          sourceType: 'support_record',
-          date: 'Oct 12, 2026',
-          content: 'Client reported intermittent timeout errors when triggering large dataset exports. Issue escalated to backend engineering.',
-          filename: 'northstar-demo.json',
-          sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
-        });
-        setModalType('record');
+        return;
       }
     } catch {
-      // Fallback
-      setSelectedRecord({
-        recordId,
-        title: `Source Record ${recordId}`,
-        sourceType: 'support_record',
-        date: 'Oct 12, 2026',
-        content: 'Customer logs export issues repeatedly disrupting reporting workflows.',
-        filename: 'northstar-demo.json',
-      });
-      setModalType('record');
+      // Fall through to synthetic demo record fallback
     }
+
+    const fallback = DEMO_RECORDS_MAP[recordId] || {
+      recordId,
+      title: `Source Record ${recordId}`,
+      sourceType: 'support_record',
+      date: 'Offline demo fixture',
+      content: `Demo record ${recordId} (local API offline — start npm run dev:api for Relate store inspection).`,
+      filename: 'northstar-demo.json',
+      sha256: null,
+    };
+    setSelectedRecord(fallback);
+    setModalType('record');
   };
 
   // Seed Synthetic Demo Case
@@ -376,13 +524,20 @@ export function App() {
         method: 'POST',
       });
       if (res.ok) {
+        setActionBanner({ tone: 'info', text: 'Synthetic Northstar demo data loaded into Relate.' });
         await selectCase(activeCaseId);
-        // Automatically run the primary churn question
         handleAskQuestion('What documented issues preceded this account churn?');
+        return;
       }
     } catch {
-      // Ignore network failure
+      // Offline fallback below
     }
+
+    enableOfflineDemo();
+    setActionBanner({
+      tone: 'warning',
+      text: 'Loaded offline demo fixture. Run "npm run dev:api" to persist to Relate and verify SHA-256 digests.',
+    });
   };
 
   // Create New Case
@@ -400,20 +555,31 @@ export function App() {
         setModalType(null);
         await loadCases();
         selectCase(created.caseId);
+        return;
       }
     } catch {
-      // Ignore network failure
+      // Handled below
     }
+    setActionBanner({
+      tone: 'warning',
+      text: 'Case creation requires the local API service. Run "npm run dev:api" and try again.',
+    });
+    setModalType(null);
   };
 
-  // Delete Current Case
-  const handleDeleteCase = async () => {
+  // Delete Current Case (via confirmation modal)
+  const handleDeleteCase = () => {
     if (!activeCaseId) return;
-    const confirmPrompt = window.prompt(`Type "DELETE ${activeCaseId}" to permanently delete this case:`);
-    if (confirmPrompt !== `DELETE ${activeCaseId}`) {
-      if (confirmPrompt !== null) {
-        alert('Confirmation did not match. Deletion cancelled.');
-      }
+    setDeleteConfirmInput('');
+    setDeleteError(null);
+    setModalType('deleteCase');
+  };
+
+  const confirmDeleteCase = async () => {
+    if (!activeCaseId) return;
+    const expected = `DELETE ${activeCaseId}`;
+    if (deleteConfirmInput.trim() !== expected) {
+      setDeleteError(`Please type "${expected}" exactly to confirm.`);
       return;
     }
 
@@ -421,14 +587,17 @@ export function App() {
       const res = await fetch(`/api/v1/cases/${activeCaseId}`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirmation: `DELETE ${activeCaseId}` }),
+        body: JSON.stringify({ confirmation: expected }),
       });
       if (res.ok) {
-        alert(`Case "${activeCaseId}" deleted.`);
+        setModalType(null);
+        setActionBanner({ tone: 'info', text: `Case "${activeCaseId}" deleted.` });
         await loadCases();
+        return;
       }
+      setDeleteError('Server rejected deletion request.');
     } catch {
-      alert('Failed to delete case.');
+      setDeleteError('Failed to reach local API. Start "npm run dev:api" to delete persisted cases.');
     }
   };
 
@@ -454,8 +623,8 @@ export function App() {
         const err = await res.json();
         setImportResult(`Preview error: ${err.message}`);
       }
-    } catch (err) {
-      setImportResult(`Error preparing file preview: ${String(err)}`);
+    } catch {
+      setImportResult('Local API offline. Start "npm run dev:api" to preview and ingest files into Relate.');
     }
   };
 
@@ -476,6 +645,10 @@ export function App() {
         setImportResult(`Import committed! SHA-256: ${data.sha256} (${data.recordsImported} records).`);
         setImportPreview(null);
         selectCase(activeCaseId);
+        setActionBanner({
+          tone: 'info',
+          text: `Imported ${data.recordsImported} records (SHA-256 recorded: ${String(data.sha256).slice(0, 12)}...).`,
+        });
         setModalType(null);
       } else {
         const err = await res.json();
@@ -496,11 +669,18 @@ export function App() {
       );
       if (res.ok) {
         const data = await res.json();
-        setDigestStatus(`Source file "${sourceFileId}": Integrity ${data.status.toUpperCase()} against SHA-256 ${data.manifestSha256}`);
+        const matched = String(data.status).toLowerCase() === 'verified';
+        setVerifiedFiles((prev) => ({
+          ...prev,
+          [sourceFileId]: matched ? 'verified' : 'mismatch',
+        }));
+        setDigestStatus(`Source file "${sourceFileId}": Integrity ${String(data.status).toUpperCase()} against SHA-256 ${data.manifestSha256}`);
+        return;
       }
     } catch {
-      setDigestStatus('Failed to verify source byte digest.');
+      // Handled below
     }
+    setDigestStatus('Failed to verify source byte digest (local API offline).');
   };
 
   // Export report
@@ -511,11 +691,40 @@ export function App() {
       if (res.ok) {
         const data = await res.json();
         setExportedReport(data);
+        setIsOfflineExportPreview(false);
         setModalType('export');
+        return;
       }
     } catch {
-      alert('Failed to generate export.');
+      // Fall through to offline preview
     }
+
+    const previewExport: CaseExportEnvelope = {
+      exportId: `offline-preview-${Date.now()}`,
+      caseId: activeCaseId,
+      caseName: cases.find((c) => c.caseId === activeCaseId)?.name || 'Northstar Labs — Churn Review',
+      schemaVersion: activeCaseDetail?.schemaVersion || 1,
+      exportedAt: new Date().toISOString(),
+      exportedAtTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      findings: caseFindings.length > 0 ? caseFindings : envelope ? [envelope] : [],
+      sources: [
+        {
+          sourceFileId: 'file-demo-001',
+          filename: 'northstar-demo.json',
+          sha256: null,
+          digestStatus: 'not-computed-demo',
+          importedAt: '2026-11-19T00:00:00Z',
+          mediaType: 'application/json',
+          sizeBytes: 1024,
+        },
+      ],
+      auditCount: 0,
+      disclaimer:
+        'Offline Demo Preview: Local API is offline, so file digests and persisted case audit logs are not included. Start "npm run dev:api" for a persisted Relate export.',
+    };
+    setExportedReport(previewExport);
+    setIsOfflineExportPreview(true);
+    setModalType('export');
   };
 
   // Create Verified Backup
@@ -529,10 +738,12 @@ export function App() {
         const data: BackupSummary = await res.json();
         setBackups([data, ...backups]);
         setBackupMessage(`Verified backup "${data.backupId}" created with ${data.nodeCount} nodes.`);
+        return;
       }
     } catch {
-      setBackupMessage('Backup creation failed.');
+      // Handled below
     }
+    setBackupMessage('Backup creation requires the local API service (npm run dev:api).');
   };
 
   // Restore Backup
@@ -548,28 +759,63 @@ export function App() {
       });
       if (res.ok) {
         const data = await res.json();
-        alert(data.message);
+        setBackupMessage(data.message);
         selectCase(activeCaseId);
+        return;
       }
     } catch {
-      alert('Failed to restore backup.');
+      // Handled below
     }
+    setBackupMessage('Failed to restore backup (local API offline).');
   };
 
   const activeCaseName = cases.find((c) => c.caseId === activeCaseId)?.name || 'Northstar Labs — Churn Review';
+
+  if (viewMode === 'landing') {
+    return (
+      <LandingPage
+        onStartInvestigating={() => setViewMode('app')}
+        onOpenSandbox={() => {
+          if (cases.length > 0) {
+            selectCase(cases[0].caseId);
+          } else {
+            selectCase('case-alpha');
+          }
+          setViewMode('app');
+        }}
+      />
+    );
+  }
 
   return (
     <div className="app-container">
       {/* ── Sidebar ── */}
       <aside className="sidebar">
-        <div className="brand-title">TraceCase</div>
+        <div className="sidebar-brand-row">
+          <div
+            className="sidebar-brand-title"
+            onClick={() => setViewMode('landing')}
+            title="TraceCase — Click to return to landing page"
+          >
+            <svg className="tc-logo-icon" viewBox="0 0 32 32" fill="none" width="24" height="24">
+              <line x1="10" y1="8" x2="23" y2="17" stroke="#486581" strokeWidth="4.2" strokeLinecap="round" />
+              <line x1="11" y1="24" x2="23" y2="17" stroke="#486581" strokeWidth="4.2" strokeLinecap="round" />
+              <line x1="10" y1="8" x2="11" y2="24" stroke="#486581" strokeWidth="4.2" strokeLinecap="round" />
+              <circle cx="10" cy="8" r="5.2" fill="#486581" />
+              <circle cx="11" cy="24" r="5.2" fill="#486581" />
+              <circle cx="23" cy="17" r="5.2" fill="#486581" />
+            </svg>
+            <span className="sidebar-brand-text">TraceCase</span>
+          </div>
+        </div>
         <div className="sidebar-label">Active Case</div>
 
         <select
           value={activeCaseId}
           onChange={(e) => selectCase(e.target.value)}
           className="form-select"
-          style={{ margin: '0 12px 14px 12px', background: '#192033', borderColor: '#2d3852', fontSize: '0.82rem' }}
+          title={activeCaseName}
+          style={{ margin: '0 0 12px 0', fontSize: '0.84rem' }}
         >
           {cases.map((c) => (
             <option key={c.caseId} value={c.caseId}>
@@ -579,10 +825,10 @@ export function App() {
           {cases.length === 0 && <option value="case-alpha">Northstar Labs Demo</option>}
         </select>
 
-        <div style={{ padding: '0 12px 14px 12px', display: 'flex', gap: '6px' }}>
+        <div style={{ padding: '0 0 18px 0', display: 'flex', gap: '8px' }}>
           <button
             className="btn-secondary"
-            style={{ fontSize: '0.74rem', padding: '5px 8px', flex: 1 }}
+            style={{ fontSize: '0.78rem', padding: '6px 8px', flex: 1 }}
             onClick={() => setModalType('newcase')}
           >
             + New Case
@@ -643,8 +889,8 @@ export function App() {
         </nav>
 
         <div className="sidebar-footer">
-          <div className="status-dot"></div>
-          <span>{health ? `Relate ${health.relateVersion || '1.2.0'} Active` : 'Local Service Active'}</span>
+          <div className="status-dot" style={{ backgroundColor: health ? '#10b981' : '#f59e0b' }}></div>
+          <span>{health ? `Relate ${health.relateVersion || '1.2.0'} Active` : 'Demo Mode (API Offline)'}</span>
         </div>
       </aside>
 
@@ -652,14 +898,30 @@ export function App() {
       <div className="main-wrapper">
         {/* Topbar */}
         <header className="topbar">
-          <div className="breadcrumb">
-            <span className="breadcrumb-back" onClick={() => setActiveNav('Overview')}>
-              ← Cases
-            </span>
-            <span>/</span>
-            <span style={{ color: '#ffffff', fontWeight: 600 }}>
-              {activeCaseName}
-            </span>
+          <div className="topbar-left">
+            <button
+              type="button"
+              className="topbar-home-btn"
+              onClick={() => setViewMode('landing')}
+              title="Return to Landing Page"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H4a1 1 0 0 1-1-1V9.5z" />
+              </svg>
+              <span>Home</span>
+            </button>
+
+            <span className="topbar-separator" aria-hidden="true">/</span>
+
+            <nav className="breadcrumb" aria-label="Breadcrumb">
+              <span className="breadcrumb-back" onClick={() => setActiveNav('Overview')} title="View Cases Overview">
+                Cases
+              </span>
+              <span className="breadcrumb-separator" aria-hidden="true">/</span>
+              <span className="breadcrumb-current" title={activeCaseName}>
+                {activeCaseName}
+              </span>
+            </nav>
           </div>
 
           <div className="search-container">
@@ -676,31 +938,147 @@ export function App() {
                 }
               }}
             />
-            <span className="search-icon-right" onClick={() => { setActiveNav('Overview'); handleAskQuestion(); }} style={{ cursor: 'pointer' }}>
+            <button
+              type="button"
+              className="search-submit-btn"
+              onClick={() => {
+                setActiveNav('Overview');
+                handleAskQuestion();
+              }}
+              title="Run allowlisted question"
+              aria-label="Run allowlisted question"
+            >
               <IconSearch />
-            </span>
+            </button>
           </div>
 
           <div className="topbar-actions">
-            <button className="btn-pill" onClick={handleSeedDemo}>
-              Seed Demo
-            </button>
-            <button className="btn-pill" onClick={() => setModalType('import')}>
+            <button
+              type="button"
+              className="btn-pill btn-pill-secondary"
+              onClick={() => {
+                setImportResult(null);
+                setModalType('import');
+              }}
+            >
               Import Evidence
             </button>
-            <button className="btn-pill" onClick={handleExportReport}>
+            <button type="button" className="btn-pill btn-pill-primary" onClick={handleExportReport}>
               Export Report
             </button>
           </div>
         </header>
 
         {/* ── VIEW 1: OVERVIEW / INVESTIGATION ── */}
-        {activeNav === 'Overview' && (
+        {activeNav === 'Overview' && (() => {
+          const displayedRecords: SourceRecord[] =
+            envelope?.records && envelope.records.length > 0
+              ? envelope.records
+              : !envelope
+                ? [
+                    {
+                      recordId: 'support:msg-318',
+                      sourceType: 'support_message',
+                      occurredAt: '2026-10-04T09:30:00Z',
+                      text: 'Exports fail for large reports with 500 error on the analytics page.',
+                      sourceFileId: 'file-demo-001',
+                    },
+                    {
+                      recordId: 'support:msg-325',
+                      sourceType: 'support_message',
+                      occurredAt: '2026-10-18T14:15:00Z',
+                      text: 'Still waiting on a fix for large report exports. Critical for quarterly board deck.',
+                      sourceFileId: 'file-demo-001',
+                    },
+                    {
+                      recordId: 'crm:cancel-021',
+                      sourceType: 'churn_event',
+                      occurredAt: '2026-11-02T16:00:00Z',
+                      text: 'Account cancellation recorded in CRM. Explicit stated reason: Not provided in CRM export.',
+                      sourceFileId: 'file-demo-001',
+                    },
+                  ]
+                : [];
+
+          const presets: Array<{ intent: string; label: string; question: string }> = [
+            {
+              intent: 'documented_issues_before_churn',
+              label: 'Issues before churn',
+              question: 'What documented issues preceded this account churn?',
+            },
+            {
+              intent: 'unresolved_complaint_timeline',
+              label: 'Complaint timeline',
+              question: 'Show the timeline of customer complaints',
+            },
+            {
+              intent: 'repeated_linked_issues',
+              label: 'Repeated issues',
+              question: 'Which issues were repeatedly reported?',
+            },
+            {
+              intent: 'release_linked_issues',
+              label: 'Release-linked',
+              question: 'Which release introduced this issue?',
+            },
+            {
+              intent: 'support_resolution_timeline',
+              label: 'Support handling',
+              question: 'How were support issues handled?',
+            },
+          ];
+
+          const matchedRecord: SourceRecord | undefined =
+            displayedRecords.find((r) => r.recordId === activeCitationRecordId) ||
+            displayedRecords[0];
+          const activeDemoFallback =
+            DEMO_RECORDS_MAP[matchedRecord?.recordId || activeCitationRecordId] ||
+            DEMO_RECORDS_MAP['support:msg-318'];
+          const citationRecordId = matchedRecord?.recordId || activeDemoFallback.recordId;
+          const citationText = matchedRecord?.text || activeDemoFallback.content;
+          const citationDateLabel = matchedRecord?.occurredAt
+            ? formatShortDate(matchedRecord.occurredAt)
+            : activeDemoFallback.date;
+          const citationSourceFileId = matchedRecord?.sourceFileId || 'file-demo-001';
+          const citationFilename =
+            activeCitationMeta?.filename || activeDemoFallback?.filename || 'northstar-demo.json';
+          const citationSha256 = health ? activeCitationMeta?.sha256 ?? null : null;
+          const fileVerifyState = verifiedFiles[citationSourceFileId];
+
+          const connectorCount = displayedRecords.length;
+          const connectorCenters =
+            connectorCount === 1
+              ? [300]
+              : connectorCount === 2
+                ? [150, 450]
+                : connectorCount === 3
+                  ? [100, 300, 500]
+                  : [];
+
+          const customerOptions = DEMO_CUSTOMERS.some((c) => c.customerId === customerId)
+            ? DEMO_CUSTOMERS
+            : [...DEMO_CUSTOMERS, { customerId, label: customerId }];
+
+          return (
           <div className="workspace">
             {/* Center Pane */}
             <main className="center-pane">
+              {actionBanner && (
+                <div className={`action-banner action-banner-${actionBanner.tone}`} role="status">
+                  <span>{actionBanner.text}</span>
+                  <button
+                    type="button"
+                    className="action-banner-close"
+                    onClick={() => setActionBanner(null)}
+                    aria-label="Dismiss notice"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+
               <h1 className="case-headline">
-                {envelope?.question || 'Why did Northstar Labs churn?'}
+                {envelope?.question || 'What documented issues preceded this account churn?'}
               </h1>
 
               <div className="meta-subtitle">
@@ -711,16 +1089,23 @@ export function App() {
                 <span>·</span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                   <span>Customer:</span>
-                  <input
-                    type="text"
-                    className="form-input"
-                    style={{ width: '130px', padding: '2px 6px', fontSize: '0.78rem' }}
+                  <select
+                    className="form-select"
+                    style={{ padding: '3px 8px', fontSize: '0.78rem', maxWidth: '210px' }}
                     value={customerId}
                     onChange={(e) => setCustomerId(e.target.value)}
-                  />
+                    aria-label="Select customer account"
+                  >
+                    {customerOptions.map((c) => (
+                      <option key={c.customerId} value={c.customerId}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
                   <button
+                    type="button"
                     className="btn-primary"
-                    style={{ padding: '3px 10px', fontSize: '0.74rem' }}
+                    style={{ padding: '4px 10px', fontSize: '0.75rem' }}
                     onClick={() => handleAskQuestion()}
                     disabled={isQuerying}
                   >
@@ -730,69 +1115,27 @@ export function App() {
               </div>
 
               {/* Preset buttons */}
-              <div className="preset-buttons" style={{ marginTop: '12px' }}>
-                <button
-                  type="button"
-                  className="preset-btn"
-                  onClick={() => {
-                    const q = 'What documented issues preceded this account churn?';
-                    setQuestionText(q);
-                    handleAskQuestion(q);
-                  }}
-                >
-                  Documented issues before churn
-                </button>
-                <button
-                  type="button"
-                  className="preset-btn"
-                  onClick={() => {
-                    const q = 'Show the timeline of customer complaints';
-                    setQuestionText(q);
-                    handleAskQuestion(q);
-                  }}
-                >
-                  Complaint timeline
-                </button>
-                <button
-                  type="button"
-                  className="preset-btn"
-                  onClick={() => {
-                    const q = 'Which issues were repeatedly reported?';
-                    setQuestionText(q);
-                    handleAskQuestion(q);
-                  }}
-                >
-                  Repeated linked issues
-                </button>
-                <button
-                  type="button"
-                  className="preset-btn"
-                  onClick={() => {
-                    const q = 'Which release introduced this issue?';
-                    setQuestionText(q);
-                    handleAskQuestion(q);
-                  }}
-                >
-                  Release-linked issues
-                </button>
-                <button
-                  type="button"
-                  className="preset-btn"
-                  onClick={() => {
-                    const q = 'How were support issues handled?';
-                    setQuestionText(q);
-                    handleAskQuestion(q);
-                  }}
-                >
-                  Support resolution
-                </button>
+              <div className="preset-buttons">
+                {presets.map((p) => (
+                  <button
+                    key={p.intent}
+                    type="button"
+                    className={`preset-btn ${envelope?.intent === p.intent ? 'active' : ''}`}
+                    onClick={() => {
+                      setQuestionText(p.question);
+                      handleAskQuestion(p.question);
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                ))}
               </div>
 
               {/* Query Notice if unsupported */}
               {queryMessage && (
-                <div className="limitations-box" style={{ background: '#2c1a1d', borderColor: '#7f1d1d', margin: '14px 0' }}>
-                  <div className="limitations-title" style={{ color: '#f87171' }}>Notice</div>
-                  <div style={{ color: '#fca5a5', fontSize: '0.85rem' }}>{queryMessage}</div>
+                <div className="limitations-box" style={{ background: '#fef2f2', borderColor: '#fecaca', margin: '0 0 16px 0' }}>
+                  <div className="limitations-title" style={{ color: '#dc2626' }}>Unsupported Question Intent</div>
+                  <div style={{ color: '#b91c1c', fontSize: '0.85rem' }}>{queryMessage}</div>
                 </div>
               )}
 
@@ -803,108 +1146,100 @@ export function App() {
                   <span className={`badge badge-${findingStatus}`}>{findingBannerStatus}</span>
                 </div>
                 <p className="factors-desc">
-                  {envelope?.summary ||
-                    'Records show repeated export failures linked to an unresolved product issue before the cancellation event.'}
+                  {formatTextDates(
+                    envelope?.summary ||
+                      'Records show repeated export failures linked to an unresolved product issue before the cancellation event.',
+                  )}
                 </p>
-                <div className="factors-footnote">Association shown; causation not established</div>
-              </div>
-
-              {/* Tree Branch Connectors */}
-              <div className="branch-connector-container">
-                <svg className="connector-svg" viewBox="0 0 600 28" preserveAspectRatio="none">
-                  <line x1="300" y1="0" x2="300" y2="14" stroke="#252e42" strokeWidth="1.5" />
-                  <line x1="100" y1="14" x2="500" y2="14" stroke="#252e42" strokeWidth="1.5" />
-                  <line x1="100" y1="14" x2="100" y2="28" stroke="#252e42" strokeWidth="1.5" />
-                  <line x1="300" y1="14" x2="300" y2="28" stroke="#252e42" strokeWidth="1.5" />
-                  <line x1="500" y1="14" x2="500" y2="28" stroke="#252e42" strokeWidth="1.5" />
-                </svg>
-              </div>
-
-              {/* 3 Evidence Cards */}
-              <div className="cards-row">
-                {/* Card 1: Support Message */}
-                <div className="evidence-block">
-                  <div>
-                    <div className="card-top-row">
-                      <span className="card-category">Support Message</span>
-                      <span className="card-date">Oct 12</span>
-                    </div>
-                    <div className="card-body-text">Large report exports fail repeatedly</div>
-                  </div>
-                  <div>
-                    <div className="card-source-info">
-                      <IconEmail />
-                      <span>support:msg-318</span>
-                    </div>
-                    <button className="btn-view-record" onClick={() => handleOpenRecord('support:msg-318')}>
-                      View record
-                    </button>
-                  </div>
-                </div>
-
-                {/* Card 2: Product Issue */}
-                <div className="evidence-block">
-                  <div>
-                    <div className="card-top-row">
-                      <span className="card-category">
-                        Product Issue <span className="badge-issue-code">ISSUE-1842</span>
-                      </span>
-                      <span className="card-date">Oct 14</span>
-                    </div>
-                    <div className="card-body-text">
-                      Export job times out on large reports
-                      <span className="pill-status-open">Open</span>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="card-source-info">
-                      <IconShieldCheck />
-                      <span>tracker:ISSUE-1842</span>
-                    </div>
-                    <button className="btn-view-record" onClick={() => handleOpenRecord('support:msg-340')}>
-                      View record
-                    </button>
-                  </div>
-                </div>
-
-                {/* Card 3: Cancellation Event */}
-                <div className="evidence-block">
-                  <div>
-                    <div className="card-top-row">
-                      <span className="card-category">Cancellation Event</span>
-                      <span className="card-date">Nov 2</span>
-                    </div>
-                    <div className="card-body-text">
-                      Account cancelled
-                      <br />
-                      <span className="pill-status-canceled">Canceled</span>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="card-source-info">
-                      <IconPersonCancel />
-                      <span>churn:evt-901</span>
-                    </div>
-                    <button className="btn-view-record" onClick={() => handleOpenRecord('churn:evt-901')}>
-                      View record
-                    </button>
-                  </div>
+                <div className="factors-footnote">
+                  Association shown; causation not established
+                  {envelope?.userNotes ? ` · Reviewer note: "${envelope.userNotes}"` : ''}
                 </div>
               </div>
+
+              {/* Dynamic Tree Branch Connectors (matches 1-3 card columns cleanly) */}
+              {connectorCenters.length > 0 && (
+                <div className="branch-connector-container">
+                  <svg className="connector-svg" viewBox="0 0 600 24" preserveAspectRatio="none">
+                    <line x1="300" y1="0" x2="300" y2="12" stroke="#cbd5e1" strokeWidth="1.5" />
+                    {connectorCenters.length > 1 && (
+                      <line
+                        x1={connectorCenters[0]}
+                        y1="12"
+                        x2={connectorCenters[connectorCenters.length - 1]}
+                        y2="12"
+                        stroke="#cbd5e1"
+                        strokeWidth="1.5"
+                      />
+                    )}
+                    {connectorCenters.map((cx) => (
+                      <line key={cx} x1={cx} y1="12" x2={cx} y2="24" stroke="#cbd5e1" strokeWidth="1.5" />
+                    ))}
+                  </svg>
+                </div>
+              )}
+
+              {/* Dynamic Evidence Cards */}
+              {displayedRecords.length > 0 && (
+                <div className="cards-row">
+                  {displayedRecords.map((rec) => (
+                    <div
+                      key={rec.recordId}
+                      className={`evidence-block ${activeCitationRecordId === rec.recordId ? 'active-card' : ''}`}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => setActiveCitationRecordId(rec.recordId)}
+                    >
+                      <div>
+                        <div className="card-top-row">
+                          <span className="card-category">{formatSourceTypeLabel(rec.sourceType)}</span>
+                          <span className="card-date">{formatShortDate(rec.occurredAt)}</span>
+                        </div>
+                        <div className="card-body-text">{rec.text}</div>
+                      </div>
+                      <div>
+                        <div className="card-source-info">
+                          {rec.sourceType?.includes('issue') ? (
+                            <IconShieldCheck />
+                          ) : rec.sourceType?.includes('churn') || rec.sourceType?.includes('cancel') ? (
+                            <IconPersonCancel />
+                          ) : (
+                            <IconEmail />
+                          )}
+                          <span>{rec.recordId}</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn-view-record"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveCitationRecordId(rec.recordId);
+                            handleOpenRecord(rec.recordId);
+                          }}
+                        >
+                          View record
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* Grounded Claims with Citations */}
               {envelope && envelope.claims.length > 0 && (
-                <div style={{ marginTop: '24px' }}>
+                <div style={{ marginTop: '4px', marginBottom: '12px' }}>
                   <h3 className="section-label-bold" style={{ marginBottom: '10px' }}>Grounded Factual Claims</h3>
                   {envelope.claims.map((claim, idx) => (
-                    <div key={idx} style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: '6px', padding: '10px 14px', marginBottom: '8px' }}>
-                      <div style={{ fontSize: '0.86rem', color: '#f1f5f9' }}>{claim.text}</div>
+                    <div key={idx} style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '10px 14px', marginBottom: '8px' }}>
+                      <div style={{ fontSize: '0.86rem', color: '#0f172a', fontWeight: 500 }}>{claim.text}</div>
                       <div style={{ marginTop: '6px' }}>
                         {claim.evidenceRecordIds.map((id) => (
                           <span
                             key={id}
-                            className="citation-pill"
-                            onClick={() => handleOpenRecord(id)}
+                            className={`citation-pill ${activeCitationRecordId === id ? 'active' : ''}`}
+                            onClick={() => {
+                              setActiveCitationRecordId(id);
+                              handleOpenRecord(id);
+                            }}
                           >
                             Source: {id}
                           </span>
@@ -918,12 +1253,19 @@ export function App() {
               {/* Limitations Box */}
               <div className="limitations-box">
                 <div className="limitations-title">
-                  <span>⚠️</span> Evidence & Provenance Boundaries
+                  <IconAlertTriangle size={18} /> Evidence & Provenance Boundaries
                 </div>
                 <ul className="limitations-list">
-                  <li>The graph demonstrates documented temporal association and reviewed issue links; it does not establish causality.</li>
-                  <li>SHA-256 digests verify source byte integrity relative to ingestion; they do not certify authenticity or legal admissibility.</li>
-                  <li>Analysis is strictly scoped to imported and confirmed case sources.</li>
+                  {(envelope?.limitations && envelope.limitations.length > 0
+                    ? envelope.limitations
+                    : [
+                        'The graph demonstrates documented temporal association and reviewed issue links; it does not establish causality.',
+                        'SHA-256 digests compare current file bytes against bytes hashed at ingestion; they do not prove authenticity or legal admissibility.',
+                        'Analysis is strictly scoped to imported and confirmed case sources.',
+                      ]
+                  ).map((lim, idx) => (
+                    <li key={idx}>{lim}</li>
+                  ))}
                 </ul>
               </div>
             </main>
@@ -934,70 +1276,17 @@ export function App() {
                 <div className="section-label-bold">Evidence path in Relate graph</div>
               </div>
 
-              {/* Interactive Canvas Visualizer */}
-              <div className="canvas-card">
-                <div className="canvas-watermark">Relate Graph</div>
-                <div className="canvas-toolbar">
-                  <button className="canvas-tool-btn" onClick={() => handleAskQuestion()} title="Re-query">+</button>
-                  <button className="canvas-tool-btn" onClick={() => setEnvelope(null)} title="Clear">↺</button>
-                </div>
-
-                <svg width="100%" height="100%" viewBox="0 0 380 260" preserveAspectRatio="xMidYMid meet">
-                  <defs>
-                    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
-                    </marker>
-                  </defs>
-
-                  {/* Paths */}
-                  <path d="M 120 120 C 180 80, 200 65, 275 60" fill="none" stroke="#475569" strokeWidth="1.5" markerEnd="url(#arrow)" />
-                  <text x="185" y="76" fill="#94a3b8" fontSize="10" fontWeight="600" transform="rotate(-15, 185, 76)">
-                    RAISED
-                  </text>
-
-                  <line x1="120" y1="125" x2="270" y2="125" stroke="#475569" strokeWidth="1.5" markerEnd="url(#arrow)" />
-                  <text x="175" y="117" fill="#94a3b8" fontSize="10" fontWeight="600">
-                    TRACKED AS
-                  </text>
-
-                  <path d="M 120 135 C 170 170, 200 195, 260 210" fill="none" stroke="#475569" strokeWidth="1.5" markerEnd="url(#arrow)" />
-                  <text x="178" y="180" fill="#94a3b8" fontSize="10" fontWeight="600" transform="rotate(28, 178, 180)">
-                    EXPERIENCED
-                  </text>
-
-                  {/* Node: Customer */}
-                  <g transform="translate(18, 105)" style={{ cursor: 'pointer' }} onClick={() => handleAskQuestion()}>
-                    <rect width="106" height="36" rx="8" fill="#243048" stroke="#3b4f74" strokeWidth="1.2" />
-                    <text x="53" y="22" fill="#ffffff" fontSize="11" fontWeight="600" textAnchor="middle">
-                      {customerId}
-                    </text>
-                  </g>
-
-                  {/* Node: Complaint */}
-                  <g transform="translate(280, 42)" style={{ cursor: 'pointer' }} onClick={() => handleOpenRecord('support:msg-318')}>
-                    <rect width="84" height="34" rx="8" fill="#c05621" stroke="#dd6b20" strokeWidth="1.2" />
-                    <text x="42" y="21" fill="#ffffff" fontSize="12" fontWeight="600" textAnchor="middle">
-                      Complaint
-                    </text>
-                  </g>
-
-                  {/* Node: Product Issue */}
-                  <g transform="translate(275, 107)" style={{ cursor: 'pointer' }} onClick={() => handleOpenRecord('support:msg-340')}>
-                    <rect width="94" height="34" rx="8" fill="#9b2c2c" stroke="#c53030" strokeWidth="1.2" />
-                    <text x="47" y="21" fill="#ffffff" fontSize="12" fontWeight="600" textAnchor="middle">
-                      ISSUE-1842
-                    </text>
-                  </g>
-
-                  {/* Node: Cancellation Event */}
-                  <g transform="translate(265, 192)" style={{ cursor: 'pointer' }} onClick={() => handleOpenRecord('churn:evt-901')}>
-                    <rect width="112" height="34" rx="8" fill="#553c9a" stroke="#6b46c1" strokeWidth="1.2" />
-                    <text x="56" y="21" fill="#ffffff" fontSize="11" fontWeight="600" textAnchor="middle">
-                      Cancellation
-                    </text>
-                  </g>
-                </svg>
-              </div>
+              <RelateGraph
+                envelope={envelope}
+                customerId={customerId}
+                activeRecordId={activeCitationRecordId}
+                onInspectNode={(id) => {
+                  if (displayedRecords.some((r) => r.recordId === id)) {
+                    setActiveCitationRecordId(id);
+                  }
+                  handleOpenRecord(id);
+                }}
+              />
 
               {/* Cited Records Box */}
               <div className="cited-dropdown-title">
@@ -1005,56 +1294,118 @@ export function App() {
               </div>
 
               <div className="cited-record-container">
-                <div className="cited-left-box">
-                  <div>
+                {envelope && displayedRecords.length === 0 ? (
+                  <div className="cited-left-box">
                     <div className="cited-type-header">
-                      <span>support:msg-318</span>
+                      <span>No cited source records</span>
                     </div>
-                    <p className="cited-snippet">
-                      Client reported intermittent timeout errors when triggering large dataset exports...
+                    <p className="cited-snippet" style={{ color: '#64748b' }}>
+                      This query returned 0 matching source records in the active case.
                     </p>
-                    <div className="cited-filename">File: northstar-demo.json</div>
+                  </div>
+                ) : (
+                  <div className="cited-left-box">
+                    <div>
+                      <div className="cited-type-header">
+                        <span>{citationRecordId}</span>
+                        <span style={{ fontSize: '0.75rem', fontWeight: 500, color: '#64748b' }}>
+                          {citationDateLabel}
+                        </span>
+                      </div>
+                      <p className="cited-snippet">"{citationText}"</p>
+                      <div className="cited-filename">File: {citationFilename}</div>
+                    </div>
+
+                    <div className="cited-bottom-row">
+                      {!health ? (
+                        <div
+                          className="sha-pill sha-pill-offline"
+                          title="Local API offline — run npm run dev:api for byte-digest provenance"
+                        >
+                          <span>Demo fixture (API offline)</span>
+                        </div>
+                      ) : fileVerifyState === 'verified' ? (
+                        <div
+                          className="sha-pill"
+                          title={`Recomputed SHA-256 matches ingest manifest (${citationSha256 || ''})`}
+                        >
+                          <IconCheck size={12} />
+                          <span>SHA-256 hash matches</span>
+                        </div>
+                      ) : fileVerifyState === 'mismatch' ? (
+                        <div className="sha-pill sha-pill-mismatch">
+                          <IconX size={12} />
+                          <span>SHA-256 mismatch</span>
+                        </div>
+                      ) : citationSha256 ? (
+                        <div
+                          className="sha-pill sha-pill-recorded"
+                          title={`Ingest SHA-256 recorded: ${citationSha256}`}
+                        >
+                          <IconShieldCheck />
+                          <span>SHA-256 recorded</span>
+                        </div>
+                      ) : (
+                        <div className="sha-pill sha-pill-offline">
+                          <span>No digest recorded</span>
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        className="btn-open-original"
+                        onClick={() => handleOpenRecord(citationRecordId)}
+                      >
+                        Inspect source
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Review Finding stacked below citation */}
+                <div className="review-actions-box">
+                  <div className="review-header-row">
+                    <div className="review-card-heading">Review Finding</div>
+                    <span className={`badge badge-${findingStatus}`}>{findingStatus}</span>
                   </div>
 
-                  <div className="cited-bottom-row">
-                    <div className="sha-pill">
-                      <span>✓</span>
-                      <span>SHA-256 Verified</span>
+                  {envelope?.userNotes && (
+                    <div className="review-note-preview">
+                      <strong>Note:</strong> {envelope.userNotes}
                     </div>
-                    <button className="btn-open-original" onClick={() => handleOpenRecord('support:msg-318')}>
-                      Inspect source
+                  )}
+
+                  <div className="review-buttons-row">
+                    <button
+                      type="button"
+                      className="btn-review-accept"
+                      style={findingStatus === 'accepted' ? { background: '#059669', borderColor: '#059669' } : {}}
+                      onClick={() => handleReviewFinding('accepted')}
+                    >
+                      {findingStatus === 'accepted' ? 'Accepted ✓' : 'Accept'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-review-edit"
+                      onClick={() => handleReviewFinding('edited')}
+                    >
+                      Edit notes
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-review-reject"
+                      style={findingStatus === 'rejected' ? { background: '#b91c1c', borderColor: '#b91c1c', color: '#ffffff' } : {}}
+                      onClick={() => handleReviewFinding('rejected')}
+                    >
+                      {findingStatus === 'rejected' ? 'Rejected' : 'Reject'}
                     </button>
                   </div>
-                </div>
-
-                {/* Review Card actions */}
-                <div className="review-actions-box">
-                  <div className="review-card-heading">Review Finding</div>
-                  <button
-                    className="btn-review-accept"
-                    style={findingStatus === 'accepted' ? { background: '#059669', borderColor: '#10b981' } : {}}
-                    onClick={() => handleReviewFinding('accepted')}
-                  >
-                    {findingStatus === 'accepted' ? 'Accepted ✓' : 'Accept finding'}
-                  </button>
-                  <button
-                    className="btn-review-edit"
-                    onClick={() => handleReviewFinding('edited')}
-                  >
-                    Edit notes
-                  </button>
-                  <button
-                    className="btn-review-reject"
-                    style={findingStatus === 'rejected' ? { background: '#b91c1c', borderColor: '#ef4444' } : {}}
-                    onClick={() => handleReviewFinding('rejected')}
-                  >
-                    {findingStatus === 'rejected' ? 'Rejected ✕' : 'Reject'}
-                  </button>
                 </div>
               </div>
             </aside>
           </div>
-        )}
+          );
+        })()}
 
         {/* ── VIEW 2: EVIDENCE CARDS ── */}
         {activeNav === 'Evidence' && (
@@ -1062,7 +1413,9 @@ export function App() {
             <div className="panel-card">
               <h2 className="panel-title">Cited Evidence Records</h2>
               <p className="panel-desc">
-                Source records retrieved from the Relate graph database. Each record maintains exact byte integrity verification.
+                {health
+                  ? 'Source records retrieved from the local Relate graph store. Inspect a record or verify its ingest SHA-256 digest in Ingest & Provenance.'
+                  : 'Synthetic demo fixture records shown while local API is offline. Start npm run dev:api for Relate store provenance.'}
               </p>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '16px' }}>
@@ -1071,23 +1424,23 @@ export function App() {
                   : [
                       {
                         recordId: 'support:msg-318',
-                        sourceType: 'support_record',
-                        occurredAt: '2026-10-12T08:14:00Z',
-                        text: 'Hey there, is there any update on the large reports failing? Our operations team has not been able to pull the monthly statements.',
+                        sourceType: 'support_message',
+                        occurredAt: '2026-10-04T09:30:00Z',
+                        text: 'Exports fail for large reports with 500 error on the analytics page.',
                         sourceFileId: 'file-demo-001',
                       },
                       {
-                        recordId: 'support:msg-340',
-                        sourceType: 'support_record',
-                        occurredAt: '2026-10-18T14:22:00Z',
-                        text: 'Escalation ticket: Worker memory exhaustion observed during high-volume report generation query processing.',
+                        recordId: 'support:msg-325',
+                        sourceType: 'support_message',
+                        occurredAt: '2026-10-18T14:15:00Z',
+                        text: 'Still waiting on a fix for large report exports. Critical for quarterly board deck.',
                         sourceFileId: 'file-demo-001',
                       },
                       {
-                        recordId: 'churn:evt-901',
+                        recordId: 'crm:cancel-021',
                         sourceType: 'churn_event',
-                        occurredAt: '2026-11-02T10:00:00Z',
-                        text: 'Customer confirmed cancellation stating ongoing export unreliability as primary disruption to executive workflows.',
+                        occurredAt: '2026-11-02T16:00:00Z',
+                        text: 'Account cancellation recorded in CRM. Explicit stated reason: Not provided in CRM export.',
                         sourceFileId: 'file-demo-001',
                       },
                     ]
@@ -1095,20 +1448,19 @@ export function App() {
                   <div key={rec.recordId} className="panel-card" style={{ marginBottom: 0, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                        <span className="badge badge-proposed">{rec.sourceType}</span>
+                        <span className="badge badge-proposed">{formatSourceTypeLabel(rec.sourceType)}</span>
                         <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>{rec.occurredAt?.slice(0, 10)}</span>
                       </div>
-                      <div style={{ fontWeight: 600, fontSize: '0.9rem', color: '#ffffff', marginBottom: '8px' }}>
+                      <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#0f172a', marginBottom: '8px' }}>
                         <code>{rec.recordId}</code>
                       </div>
-                      <p style={{ fontSize: '0.84rem', color: '#cbd5e1', lineHeight: '1.45', marginBottom: '14px' }}>
+                      <p style={{ fontSize: '0.86rem', color: '#475467', lineHeight: '1.5', marginBottom: '14px' }}>
                         "{rec.text}"
                       </p>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '10px', borderTop: '1px solid var(--border-subtle)' }}>
-                      <div className="sha-pill" style={{ margin: 0 }}>
-                        <span>✓</span>
-                        <span>SHA-256</span>
+                      <div className={`sha-pill ${health ? 'sha-pill-recorded' : 'sha-pill-offline'}`} style={{ margin: 0 }}>
+                        <span>{health ? `Source: ${rec.sourceFileId || 'recorded'}` : 'Demo fixture'}</span>
                       </div>
                       <button className="btn-secondary" style={{ fontSize: '0.78rem', padding: '4px 10px' }} onClick={() => handleOpenRecord(rec.recordId)}>
                         Inspect
@@ -1122,37 +1474,57 @@ export function App() {
         )}
 
         {/* ── VIEW 3: TIMELINE ── */}
-        {activeNav === 'Timeline' && (
-          <div className="full-view">
-            <div className="panel-card">
-              <h2 className="panel-title">Chronological Event Timeline</h2>
-              <p className="panel-desc">
-                Documented customer timeline for <code>{customerId}</code> ordered chronologically across complaints, bugs, releases, and cancellation.
-              </p>
+        {activeNav === 'Timeline' && (() => {
+          const timelineItems =
+            envelope?.records && envelope.records.length > 0
+              ? [...envelope.records]
+                  .sort((a, b) => (a.occurredAt || '').localeCompare(b.occurredAt || ''))
+                  .map((r) => ({
+                    date: r.occurredAt ? r.occurredAt.slice(0, 10) : 'Undated',
+                    badge: formatSourceTypeLabel(r.sourceType),
+                    title: r.recordId,
+                    desc: r.text,
+                    id: r.recordId,
+                  }))
+              : [
+                  { date: '2026-10-04', badge: 'Complaint', title: 'Export failure reported', desc: 'Large report export failure (category: export).', id: 'complaint-001' },
+                  { date: '2026-10-04', badge: 'Support message', title: 'Initial support ticket filed', desc: 'support:msg-318: Exports fail for large reports with 500 error on the analytics page.', id: 'support:msg-318' },
+                  { date: '2026-10-05', badge: 'Product issue', title: 'ISSUE-1842 opened', desc: 'Export job times out on large reports (Status: open).', id: 'tracker:ISSUE-1842' },
+                  { date: '2026-10-18', badge: 'Support message', title: 'Customer escalation logged', desc: 'support:msg-325: Still waiting on a fix for large report exports.', id: 'support:msg-325' },
+                  { date: '2026-11-02', badge: 'Churn event', title: 'Account Cancellation', desc: 'crm:cancel-021: Cancellation recorded in CRM (stated reason not provided).', id: 'crm:cancel-021' },
+                ];
 
-              <div style={{ position: 'relative', paddingLeft: '24px', borderLeft: '2px solid #252e42', margin: '20px 0 20px 10px' }}>
-                {[
-                  { date: '2026-10-04', badge: 'Complaint', title: 'Export failure reported', desc: 'Customer reports timeouts on multi-month reports.', id: 'comp-001' },
-                  { date: '2026-10-12', badge: 'Support Msg', title: 'Follow-up ticket raised', desc: 'support:msg-318: Executive reporting blocked.', id: 'support:msg-318' },
-                  { date: '2026-10-14', badge: 'Bug Tracked', title: 'ISSUE-1842 created', desc: 'Engineering identifies worker memory exhaustion in query processing.', id: 'tracker:ISSUE-1842' },
-                  { date: '2026-10-18', badge: 'Support Msg', title: 'Issue status: Open', desc: 'support:msg-340: Engineering fix pending release.', id: 'support:msg-340' },
-                  { date: '2026-11-02', badge: 'Churn Event', title: 'Customer Cancellation', desc: 'Account cancellation event recorded with stated unreliability reason.', id: 'churn:evt-901' },
-                ].map((item, idx) => (
-                  <div key={idx} style={{ position: 'relative', marginBottom: '24px' }}>
-                    <div style={{ position: 'absolute', left: '-31px', top: '2px', width: '12px', height: '12px', borderRadius: '50%', background: '#3b82f6', border: '2px solid #121620' }} />
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
-                      <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#94a3b8' }}>{item.date}</span>
-                      <span className="badge badge-proposed" style={{ fontSize: '0.7rem' }}>{item.badge}</span>
-                      <code style={{ fontSize: '0.74rem' }}>{item.id}</code>
+          return (
+            <div className="full-view">
+              <div className="panel-card">
+                <h2 className="panel-title">Chronological Event Timeline</h2>
+                <p className="panel-desc">
+                  Documented customer timeline for <code>{customerId}</code> ordered chronologically from cited case records.
+                </p>
+
+                <div style={{ position: 'relative', paddingLeft: '24px', borderLeft: '2px solid #e2e8f0', margin: '20px 0 20px 10px' }}>
+                  {timelineItems.map((item, idx) => (
+                    <div
+                      key={`${item.id}-${idx}`}
+                      style={{ position: 'relative', marginBottom: '24px', cursor: 'pointer' }}
+                      onClick={() => handleOpenRecord(item.id)}
+                      title={`Click to inspect ${item.id}`}
+                    >
+                      <div style={{ position: 'absolute', left: '-31px', top: '2px', width: '12px', height: '12px', borderRadius: '50%', background: '#125580', border: '2px solid #ffffff', boxShadow: '0 0 0 2px #cbd5e1' }} />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
+                        <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b' }}>{item.date}</span>
+                        <span className="badge badge-proposed" style={{ fontSize: '0.7rem' }}>{item.badge}</span>
+                        <code style={{ fontSize: '0.74rem' }}>{item.id}</code>
+                      </div>
+                      <div style={{ fontWeight: 700, fontSize: '0.98rem', color: '#0f172a' }}>{item.title}</div>
+                      <div style={{ fontSize: '0.86rem', color: '#475467', marginTop: '2px' }}>{item.desc}</div>
                     </div>
-                    <div style={{ fontWeight: 600, fontSize: '0.95rem', color: '#ffffff' }}>{item.title}</div>
-                    <div style={{ fontSize: '0.84rem', color: '#cbd5e1', marginTop: '2px' }}>{item.desc}</div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* ── VIEW 4: FINDINGS ── */}
         {activeNav === 'Findings' && (
@@ -1185,6 +1557,7 @@ export function App() {
                         <th>Summary</th>
                         <th>Cited Records</th>
                         <th>Reviewed At</th>
+                        <th>Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1196,6 +1569,23 @@ export function App() {
                           <td style={{ maxWidth: '300px' }}>{f.summary}</td>
                           <td>{f.records?.length || 0} records</td>
                           <td>{f.reviewedAt ? f.reviewedAt.slice(0, 16).replace('T', ' ') : 'Pending'}</td>
+                          <td>
+                            <button
+                              className="btn-secondary"
+                              style={{ fontSize: '0.74rem', padding: '3px 8px' }}
+                              onClick={() => {
+                                setEnvelope(f);
+                                setFindingStatus(f.status);
+                                setFindingBannerStatus(deriveEvidenceBanner(f));
+                                if (f.records && f.records.length > 0) {
+                                  setActiveCitationRecordId(f.records[0].recordId);
+                                }
+                                setActiveNav('Overview');
+                              }}
+                            >
+                              Review
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -1302,14 +1692,19 @@ export function App() {
 
               {/* Import Preview Result */}
               {importPreview && (
-                <div style={{ marginTop: '20px', padding: '16px', background: '#141926', borderRadius: '8px', border: '1px solid #28334a' }}>
-                  <h3 style={{ fontSize: '1rem', fontWeight: 600, color: '#ffffff', marginBottom: '8px' }}>
+                <div style={{ marginTop: '20px', padding: '16px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #eaecf0' }}>
+                  <h3 style={{ fontSize: '1rem', fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
                     Preview: {importPreview.detectedFormat.toUpperCase()} ({importPreview.recordCount} records)
                   </h3>
 
                   {importPreview.warnings.length > 0 && (
-                    <div style={{ color: '#fbbf24', fontSize: '0.84rem', marginBottom: '10px' }}>
-                      {importPreview.warnings.map((w, idx) => <div key={idx}>⚠️ {w}</div>)}
+                    <div style={{ color: '#b45309', fontSize: '0.84rem', marginBottom: '10px' }}>
+                      {importPreview.warnings.map((w, idx) => (
+                        <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                          <IconAlertTriangle size={14} />
+                          <span>{w}</span>
+                        </div>
+                      ))}
                     </div>
                   )}
 
@@ -1324,7 +1719,7 @@ export function App() {
               )}
 
               {importResult && (
-                <div style={{ marginTop: '16px', padding: '12px 16px', background: '#132822', border: '1px solid #10b981', borderRadius: '6px', color: '#a7f3d0' }}>
+                <div style={{ marginTop: '16px', padding: '12px 16px', background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '8px', color: '#065f46', fontWeight: 600 }}>
                   {importResult}
                 </div>
               )}
@@ -1337,7 +1732,7 @@ export function App() {
                 Recomputes SHA-256 hash on retained disk bytes and compares against manifest digest.
               </p>
               {digestStatus && (
-                <div style={{ padding: '10px 14px', background: '#162238', borderRadius: '6px', marginBottom: '12px', color: '#93c5fd' }}>
+                <div style={{ padding: '10px 14px', background: '#f0f7fb', border: '1px solid #bae6fd', borderRadius: '8px', marginBottom: '12px', color: '#0369a1', fontWeight: 600 }}>
                   {digestStatus}
                 </div>
               )}
@@ -1517,42 +1912,113 @@ export function App() {
               </>
             )}
 
-            {/* Quick Import Modal */}
+            {/* Quick Import Modal (Full Preview + Commit) */}
             {modalType === 'import' && (
               <>
-                <h3 className="modal-title">Quick Evidence Import</h3>
-                <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginBottom: '14px' }}>
-                  Quickly ingest support records into active case <code>{activeCaseId}</code>.
+                <h3 className="modal-title">Import Evidence into Case</h3>
+                <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '14px' }}>
+                  Preview and ingest JSON or CSV source records into case <code>{activeCaseId}</code>.
                 </p>
-                <div className="form-group" style={{ marginBottom: '14px' }}>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label className="form-label">Filename</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={importFilename}
+                      onChange={(e) => setImportFilename(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Format</label>
+                    <select
+                      className="form-select"
+                      value={importFormat}
+                      onChange={(e) => setImportFormat(e.target.value as 'json' | 'csv')}
+                    >
+                      <option value="json">JSON Array</option>
+                      <option value="csv">CSV</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="form-group" style={{ marginBottom: '12px' }}>
                   <textarea
                     className="form-textarea"
-                    rows={6}
-                    placeholder="Paste JSON array..."
+                    rows={5}
+                    placeholder="Paste JSON array or CSV rows..."
                     value={importContent}
-                    onChange={(e) => setImportContent(e.target.value)}
+                    onChange={(e) => {
+                      setImportContent(e.target.value);
+                      setImportPreview(null);
+                    }}
                   />
                 </div>
-                <div className="modal-actions">
-                  <button className="btn-secondary" onClick={() => setModalType(null)}>Close</button>
+
+                {importPreview && (
+                  <div style={{ marginBottom: '12px', padding: '12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0f172a', marginBottom: '6px' }}>
+                      Preview: {importPreview.detectedFormat.toUpperCase()} ({importPreview.recordCount} records)
+                    </div>
+                    {importPreview.warnings.length > 0 && (
+                      <div style={{ color: '#b45309', fontSize: '0.78rem', marginBottom: '6px' }}>
+                        {importPreview.warnings.map((w, i) => (
+                          <div key={i}>• {w}</div>
+                        ))}
+                      </div>
+                    )}
+                    <pre className="code-block" style={{ maxHeight: '120px', fontSize: '0.76rem' }}>
+                      {JSON.stringify(importPreview.sampleRecords, null, 2)}
+                    </pre>
+                  </div>
+                )}
+
+                {importResult && (
+                  <div
+                    className={`action-banner ${importResult.startsWith('Import committed') ? 'action-banner-info' : 'action-banner-warning'}`}
+                    style={{ marginBottom: '12px' }}
+                  >
+                    <span>{importResult}</span>
+                  </div>
+                )}
+
+                <div className="modal-actions" style={{ flexWrap: 'wrap' }}>
+                  <button type="button" className="btn-secondary" onClick={() => setModalType(null)}>
+                    Close
+                  </button>
                   <button
+                    type="button"
                     className="btn-secondary"
                     onClick={() => {
+                      setImportFilename('support_sample.json');
+                      setImportFormat('json');
+                      setImportPreview(null);
+                      setImportResult(null);
                       setImportContent(
-                        JSON.stringify([
-                          {
-                            recordId: 'support:ticket-8821',
-                            sourceType: 'support_ticket',
-                            occurredAt: '2026-08-14T09:15:00Z',
-                            text: 'Client reported intermittent timeout errors when triggering large dataset exports.',
-                          },
-                        ], null, 2)
+                        JSON.stringify(
+                          [
+                            {
+                              recordId: 'support:ticket-8821',
+                              sourceType: 'support_ticket',
+                              occurredAt: '2026-08-14T09:15:00Z',
+                              text: 'Client reported intermittent timeout errors when triggering large dataset exports.',
+                            },
+                          ],
+                          null,
+                          2,
+                        ),
                       );
                     }}
                   >
                     Load Sample
                   </button>
-                  <button className="btn-primary" onClick={handleImportPreview}>Preview</button>
+                  <button type="button" className="btn-primary" onClick={handleImportPreview}>
+                    Preview
+                  </button>
+                  {importPreview && (
+                    <button type="button" className="btn-success" onClick={handleImportCommit}>
+                      Confirm & Ingest
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -1561,18 +2027,26 @@ export function App() {
             {modalType === 'export' && (
               <>
                 <h3 className="modal-title">Export Investigation Report</h3>
-                <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginBottom: '14px' }}>
-                  Evidence Envelope report generated for case <code>{activeCaseId}</code> with citations and hash provenance.
+                {isOfflineExportPreview && (
+                  <div className="action-banner action-banner-warning" style={{ marginBottom: '12px' }}>
+                    <span>
+                      Offline preview only (local API offline). Start <code>npm run dev:api</code> for verified file manifests and audit logs.
+                    </span>
+                  </div>
+                )}
+                <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '14px' }}>
+                  Evidence Envelope report for case <code>{activeCaseId}</code> with citations, provenance metadata, and causality limitations.
                 </p>
                 {exportedReport && (
-                  <pre className="code-block" style={{ maxHeight: '200px', marginBottom: '14px' }}>
+                  <pre className="code-block" style={{ maxHeight: '220px', marginBottom: '14px' }}>
                     {JSON.stringify(exportedReport, null, 2)}
                   </pre>
                 )}
                 <div className="modal-actions">
-                  <button className="btn-secondary" onClick={() => setModalType(null)}>Close</button>
+                  <button type="button" className="btn-secondary" onClick={() => setModalType(null)}>Close</button>
                   {exportedReport && (
                     <button
+                      type="button"
                       className="btn-primary"
                       onClick={() => {
                         const blob = new Blob([JSON.stringify(exportedReport, null, 2)], { type: 'application/json' });
@@ -1590,6 +2064,81 @@ export function App() {
               </>
             )}
 
+            {/* Reviewer Notes Modal */}
+            {modalType === 'reviewNotes' && (
+              <>
+                <h3 className="modal-title">Edit Finding Reviewer Notes</h3>
+                <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '12px' }}>
+                  Add annotation or context for this finding. Saving marks the finding status as <code>edited</code>.
+                </p>
+                <div className="form-group" style={{ marginBottom: '14px' }}>
+                  <label className="form-label">Reviewer Notes</label>
+                  <textarea
+                    className="form-textarea"
+                    rows={4}
+                    placeholder="Document reviewer interpretation, gaps, or next verification step..."
+                    value={reviewNoteDraft}
+                    onChange={(e) => setReviewNoteDraft(e.target.value)}
+                    autoFocus
+                  />
+                </div>
+                <div className="modal-actions">
+                  <button type="button" className="btn-secondary" onClick={() => setModalType(null)}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={!reviewNoteDraft.trim()}
+                    onClick={submitReviewNote}
+                  >
+                    Save Notes
+                  </button>
+                </div>
+              </>
+            )}
+
+            {/* Delete Case Confirmation Modal */}
+            {modalType === 'deleteCase' && (
+              <>
+                <h3 className="modal-title">Delete Case Permanently</h3>
+                <p style={{ color: '#475467', fontSize: '0.86rem', marginBottom: '12px', lineHeight: 1.5 }}>
+                  This permanently deletes case <code>{activeCaseId}</code>, its Relate graph store, and retained source files. Type <code>DELETE {activeCaseId}</code> to confirm.
+                </p>
+                <div className="form-group" style={{ marginBottom: '10px' }}>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder={`DELETE ${activeCaseId}`}
+                    value={deleteConfirmInput}
+                    onChange={(e) => {
+                      setDeleteConfirmInput(e.target.value);
+                      setDeleteError(null);
+                    }}
+                    autoFocus
+                  />
+                </div>
+                {deleteError && (
+                  <div className="action-banner action-banner-error" style={{ marginBottom: '10px' }}>
+                    <span>{deleteError}</span>
+                  </div>
+                )}
+                <div className="modal-actions">
+                  <button type="button" className="btn-secondary" onClick={() => setModalType(null)}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-danger"
+                    disabled={deleteConfirmInput.trim() !== `DELETE ${activeCaseId}`}
+                    onClick={confirmDeleteCase}
+                  >
+                    Delete Case
+                  </button>
+                </div>
+              </>
+            )}
+
             {/* Citation Record Modal */}
             {modalType === 'record' && selectedRecord && (
               <>
@@ -1599,27 +2148,36 @@ export function App() {
                 </div>
                 <div
                   style={{
-                    background: '#121622',
-                    padding: '14px',
-                    borderRadius: '6px',
-                    color: '#e2e8f0',
-                    fontSize: '0.86rem',
-                    lineHeight: '1.5',
+                    background: '#f8fafc',
+                    padding: '16px',
+                    borderRadius: '8px',
+                    color: '#0f172a',
+                    fontSize: '0.88rem',
+                    lineHeight: '1.55',
                     fontFamily: 'monospace',
-                    marginBottom: '14px',
-                    border: '1px solid #232a3d',
+                    marginBottom: '16px',
+                    border: '1px solid #e2e8f0',
                   }}
                 >
                   {selectedRecord.content}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div className="sha-pill" style={{ margin: 0 }}>
-                    <span>✓</span>
-                    <span>SHA-256: {selectedRecord.sha256 ? selectedRecord.sha256.slice(0, 24) + '...' : 'Verified'}</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {selectedRecord.sha256 ? (
+                    <div className="sha-pill sha-pill-recorded" style={{ alignSelf: 'flex-start' }} title={selectedRecord.sha256}>
+                      <IconShieldCheck />
+                      <span>Ingest SHA-256: {selectedRecord.sha256.slice(0, 24)}...</span>
+                    </div>
+                  ) : (
+                    <div className="sha-pill sha-pill-offline" style={{ alignSelf: 'flex-start' }}>
+                      <span>{health ? 'No SHA-256 digest recorded for this file' : 'No live byte digest (offline demo fixture)'}</span>
+                    </div>
+                  )}
+                  <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                    SHA-256 compares file bytes against the digest recorded at ingestion; it does not establish authenticity or legal admissibility.
                   </div>
                 </div>
                 <div className="modal-actions">
-                  <button className="btn-secondary" onClick={() => setModalType(null)}>Close</button>
+                  <button type="button" className="btn-secondary" onClick={() => setModalType(null)}>Close</button>
                 </div>
               </>
             )}
