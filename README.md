@@ -1,111 +1,92 @@
-# TraceCase
+<div align="center">
+  <img src="apps/web/public/tracecase-logo.svg" alt="TraceCase logo" width="48" height="48" />
+  <h1>TraceCase</h1>
+  <p><strong>Evidence-linked customer churn investigations, powered by connected context.</strong></p>
 
-**Evidence-linked customer churn investigations, powered by connected context.**
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-125580.svg" alt="License: Apache-2.0" /></a>
+    <img src="https://img.shields.io/badge/Node.js-%3E%3D20.0.0-339933.svg" alt="Node.js >= 20" />
+    <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6.svg" alt="TypeScript 5.7" />
+    <a href="https://github.com/relatedb/relate"><img src="https://img.shields.io/badge/Relate-1.2.0-0f172a.svg" alt="Relate 1.2.0" /></a>
+    <img src="https://img.shields.io/badge/Status-v0.1_Local--First-065f46.svg" alt="Status: v0.1 Local-First" />
+  </p>
 
-TraceCase is a local-first investigation workspace that helps customer-success, support, and product operators review documented factors associated with a customer churn event. It connects complaints, support records, product issues, and account cancellation events inside an embedded [Relate](https://github.com/relatedb/relate) (`@relate/relate@1.2.0`) graph database, surfaces exact graph paths and source citations, and separates explicitly stated churn reasons from temporal associations.
-
-> **Status (v0.1):** Local-first TypeScript monorepo implemented across four workspace packages (`@tracecase/contracts`, `@tracecase/graph`, `@tracecase/local-api`, `@tracecase/web`). Core case management, deterministic CSV/JSON import with SHA-256 byte-integrity digests, 5 allowlisted parameterized Cypher intents, persisted finding review (`findings.jsonl`), JSON report export, verified directory-store backup/restore, and the dual-mode React UI are implemented. Portable `.rl` CLI cloning, automated schema migrations, PDF/HTML exports, and interactive column-mapping UI remain planned.
-
----
-
-## Key Capabilities (v0.1)
-
-- **Embedded Relate Graph Storage:** Runs `@relate/relate@1.2.0` inside the local Node.js API service (`127.0.0.1:4000`) with a persistent directory store per case, single-writer lock detection (`423 STORE_LOCKED`), and `koffi` native FFI cleanup on shutdown.
-- **Allowlisted Parameterized Cypher Intents:** Natural-language questions map deterministically via keyword scoring to **5 allowlisted Cypher templates** (`documented_issues_before_churn`, `unresolved_complaint_timeline`, `repeated_linked_issues`, `release_linked_issues`, `support_resolution_timeline`) with bound `$customerId` parameters. Arbitrary or model-generated Cypher is never executed.
-- **Exact-Byte SHA-256 Provenance:** Imported CSV and JSON files are size-capped (10 MB), previewed via short-lived `fileToken` staging (10-minute TTL), retained on disk, and hashed with SHA-256 so stored bytes can be re-verified against ingestion records.
-- **Human-in-the-Loop Finding Review:** Every generated `EvidenceEnvelope` starts as `proposed` and can be reviewed as `accepted`, `edited` (with `userNotes`), or `rejected`, with actions persisted to `findings.jsonl` and `audit.jsonl`.
-- **No Cloud LLM Calls by Default:** Core workflows require zero API keys or external model calls. An optional library-level `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) is disabled by default (`AI_ADAPTER_ENABLED=true` opt-in) and is not exposed via HTTP or UI in v0.1.
-
----
-
-## Product Experience & UI (`apps/web`)
-
-The React 18 + Vite 6 frontend (`http://127.0.0.1:5173`, proxying `/api` to `http://127.0.0.1:4000`) provides a dual-mode interface:
-
-1. **Overview & Interactive Sandbox (`LandingPage.tsx`):** Default entry view featuring a product walkthrough, interactive hotspot diorama, 3-tab sample query preview, architecture/use-case overview, and one-click launch into the workspace.
-2. **Investigation Workspace (`App.tsx`, accessible directly via `#workspace` or `?view=workspace`):**
-   - **7 Navigation Tabs:** `Overview` (Investigation), `Evidence` (Evidence Cards), `Timeline`, `Findings`, `Sources` (Ingest & Provenance), `Exports` (Audit Reports), and `Operations` (Store Operations).
-   - **Dynamic SVG Graph (`components/RelateGraph.tsx`):** Renders `Customer`, `Complaint`, `ProductIssue`, and `ChurnEvent` nodes and edges (`RAISED`, `TRACKED AS`, `EXPERIENCED`) directly from `EvidenceEnvelope` paths and records, with zoom controls (`75%–160%`) and click-to-inspect source citation modals.
-   - **Case & Provenance Workflows:** Case switcher, `+ New Case`, `Load Demo` (Northstar Labs synthetic fixture), CSV/JSON import preview & commit modal, SHA-256 digest re-verification, finding review notes modal, JSON `CaseExportEnvelope` export modal, backup/restore controls, and `DELETE <caseId>` confirmation modal.
-   - **Graceful Offline Demo Fallback (`demoData.ts`):** When the local API service is offline, the Vite proxy returns HTTP 503 and the workspace switches to `Demo Mode (API Offline)` using synthetic Northstar Labs data with `sha256: null` so offline mode never fabricates byte digests.
+  <p>
+    <a href="#quick-start">Quick Start</a> ·
+    <a href="#how-it-works">How It Works</a> ·
+    <a href="#key-features">Key Features</a> ·
+    <a href="#architecture--packages">Architecture</a> ·
+    <a href="#documentation">Documentation</a> ·
+    <a href="#license">License</a>
+  </p>
+</div>
 
 ---
 
-## Repository Structure
+TraceCase is a local-first investigation workspace that helps customer-success, support, and product teams review documented factors surrounding customer churn. It links support transcripts, customer complaints, product issues, and cancellation events inside an embedded [Relate](https://github.com/relatedb/relate) graph store—surfacing verifiable source records and graph paths while keeping temporal association distinct from stated causation.
 
-```text
-TraceCase/
-├── AGENTS.md                        # Persistent workspace rules and claim boundaries
-├── LICENSE                          # Apache License, Version 2.0
-├── README.md                        # Project overview and quick start
-├── package.json                     # Workspace scripts, engines, and shared devDependencies
-├── package-lock.json                # Locked dependency tree
-├── tsconfig.base.json               # Shared strict TypeScript configuration
-├── eslint.config.mjs                # Root ESLint configuration
-├── .prettierrc                      # Formatting configuration
-├── apps/
-│   ├── local-api/                   # @tracecase/local-api — Fastify v5 loopback service
-│   │   ├── src/                     # server.ts, case-manager.ts, importer.ts, ai-adapter.ts
-│   │   └── test/                    # server.test.ts, ai-adapter.test.ts
-│   └── web/                         # @tracecase/web — React 18 + Vite 6 dual-mode UI
-│       ├── public/                  # Static UI artwork & SVG logo
-│       └── src/                     # App.tsx, LandingPage.tsx, demoData.ts, components/RelateGraph.tsx
-├── packages/
-│   ├── contracts/                   # @tracecase/contracts — Shared TypeScript interfaces & DTOs
-│   └── graph/                       # @tracecase/graph — Relate wrapper, schema, demo seed, 5 intents
-│       ├── src/                     # relate-store.ts, schema.ts, demo-seed.ts, queries.ts
-│       └── test/                    # relate-spike.test.ts, relate-schema-demo.test.ts
-├── fixtures/                        # Synthetic sample import files (CSV & JSON)
-│   ├── sample_support_tickets.csv
-│   └── sample_support_tickets.json
-└── docs/                            # Contributor & developer documentation
+## How It Works
+
+```mermaid
+flowchart LR
+    A["CSV / JSON Sources"] -->|"10 MB cap + preview"| B["SHA-256 Digest & Staging"]
+    B -->|"Confirmed import"| C["Relate Graph Store<br/>(127.0.0.1:4000)"]
+    D["Operator Question"] -->|"Deterministic matcher"| E["5 Allowlisted Cypher Intents"]
+    E -->|"Bound $customerId"| C
+    C -->|"Records + paths"| F["EvidenceEnvelope &<br/>Human Review"]
+    F -->|"accepted / edited / rejected"| G["JSON Export &<br/>Audit Log"]
 ```
 
+## Key Features
+
+- **Embedded Relate Graph Storage:** Runs `@relate/relate@1.2.0` inside a loopback-only Fastify API (`127.0.0.1:4000`) with one persistent directory store per case and explicit writer-lock protection (`423 STORE_LOCKED`).
+- **Allowlisted Parameterized Cypher:** Maps questions to five reviewed, parameter-bound Cypher intents—never concatenating user input or executing model-generated Cypher.
+- **Exact-Byte SHA-256 Provenance:** Stages CSV/JSON imports with short-lived `fileToken` previews, hashes raw bytes on commit, and lets operators re-verify retained files against ingestion digests.
+- **Human-in-the-Loop Review:** Findings start as `proposed` and require operator disposition (`accepted`, `edited` with reviewer notes, or `rejected`), persisted to `findings.jsonl` and `audit.jsonl`.
+- **Dual-Mode React Workspace:** Includes an interactive product landing view ([`LandingPage.tsx`](apps/web/src/LandingPage.tsx)), a 7-tab workspace ([`App.tsx`](apps/web/src/App.tsx)), a dynamic SVG path visualizer ([`RelateGraph.tsx`](apps/web/src/components/RelateGraph.tsx)), and an offline synthetic demo fallback ([`demoData.ts`](apps/web/src/demoData.ts)) that never fabricates SHA-256 hashes.
+- **Local by Default:** Requires no API keys, telemetry, or external LLM calls. An optional `AiAdapter` ([`ai-adapter.ts`](apps/local-api/src/ai-adapter.ts)) is disabled by default (`AI_ADAPTER_ENABLED=true`) and not exposed in the v0.1 UI or HTTP routes.
+
 ---
 
-## Quick Start & Local Development
+## Quick Start
 
 ### Prerequisites
 
-- **Node.js:** `>= 20.0.0` (configured in `package.json`; verified on Node `v24.x`)
-- **npm:** `>= 10.0.0` (`packageManager`: `npm@11.19.0`)
+- **Node.js** `>= 20.0.0`
+- **npm** `>= 10.0.0` (cross-platform lockfile compatible with Windows, macOS, and Linux)
 
-### 1. Install Dependencies
-
-Install reproducibly from the committed lockfile:
+### 1. Clone and Install
 
 ```bash
+git clone https://github.com/adityashinde0/TraceCase.git
+cd TraceCase
 npm clean-install
 ```
 
-> **Cross-platform / Windows note:** `@esbuild/linux-x64` was removed from root `devDependencies` in `package.json` for cross-platform and Windows compatibility, while `@rollup/wasm-node` is retained for Rollup bundling without native binary mismatches and `@relate/relate@1.2.0` resolves platform-specific native packages via `optionalDependencies` in `package-lock.json`.
-
 ### 2. Start the Local Services
 
-Start the local Fastify API service (bound to `127.0.0.1:4000`, auto-seeding `case-alpha` on first `GET /api/v1/cases` if empty):
+Start the loopback API service (`http://127.0.0.1:4000`, which seeds the synthetic `case-alpha` demo on first load):
 
 ```bash
 npm run dev:api
 ```
 
-In a separate terminal, start the React web UI (served on `http://127.0.0.1:5173`, proxying `/api` to `127.0.0.1:4000`):
+In a second terminal, start the React web UI (`http://127.0.0.1:5173`):
 
 ```bash
 npm run dev:web
 ```
 
-> `npm run dev` is a root alias for `npm run dev:web`. You can also start the web UI alone to explore the Landing Page and `Demo Mode (API Offline)` fallback, or jump straight to the workspace at `http://127.0.0.1:5173/#workspace`.
+> **Tip:** Open `http://127.0.0.1:5173/#workspace` to jump straight into the Investigation Workspace. You can also run `npm run dev` (alias for `npm run dev:web`) standalone to explore `Demo Mode (API Offline)` with synthetic Northstar Labs data.
 
 ### 3. Try Sample Imports
 
-With both services running, open **Ingest & Provenance (`Sources`)** in the workspace and paste the contents of either synthetic fixture:
+With both services running, open **Ingest & Provenance (`Sources`)** or click **Import Evidence** in the top bar and paste the contents of either synthetic fixture:
 
-- `fixtures/sample_support_tickets.csv`
-- `fixtures/sample_support_tickets.json`
+- [`fixtures/sample_support_tickets.csv`](fixtures/sample_support_tickets.csv)
+- [`fixtures/sample_support_tickets.json`](fixtures/sample_support_tickets.json)
 
-TraceCase previews detected fields and SHA-256 duplicate warnings before writing records inside a Relate transaction.
-
-### 4. Build, Typecheck, Lint & Test
+### 4. Verify Build, Lint & Tests
 
 ```bash
 npm run build
@@ -114,33 +95,80 @@ npm run lint
 npm test
 ```
 
-> Automated tests (`npm test`) run the Node test suites in `@tracecase/graph` (`test/relate-spike.test.ts`, `test/relate-schema-demo.test.ts`) and `@tracecase/local-api` (`test/server.test.ts`, `test/ai-adapter.test.ts`). `@tracecase/web` does not currently include an automated test script.
+> **Test coverage:** `npm test` runs the automated Node test suites in `@tracecase/graph` (`12` tests) and `@tracecase/local-api` (`4` tests). `@tracecase/web` does not currently include an automated UI test suite.
 
 ---
 
-## Product Principles & Honest Scope
+## Supported Investigation Intents
 
-1. **Evidence before explanation:** Answers cite `SourceRecord` IDs and graph paths returned by Relate. Missing evidence is reported explicitly.
-2. **Temporal association is not causation:** Graph paths show timing and reviewed links; they do not establish causation unless an imported record explicitly states a reason.
-3. **Human judgment stays in control:** Findings are generated as `proposed` and require human review (`accepted`, `edited`, or `rejected`).
-4. **Honest SHA-256 provenance:** SHA-256 compares retained bytes against bytes hashed at ingestion. It does not prove source authenticity, trusted timestamps, tamper-proof custody, or legal admissibility.
-5. **Single-machine embedded store:** `@relate/relate` uses one writer per directory store with no clustering. TraceCase is an evidence organization tool—not a forensic custody system, autonomous decision engine, or multi-tenant SaaS.
+| Intent | Question Focus | Key Graph Entities |
+| :--- | :--- | :--- |
+| `documented_issues_before_churn` | Complaints & issues preceding cancellation | `Customer`, `Complaint`, `ProductIssue`, `ChurnEvent` |
+| `unresolved_complaint_timeline` | Chronological customer complaint history | `Customer`, `Complaint`, `SourceRecord`, `ProductIssue` |
+| `repeated_linked_issues` | Product defects linked across complaints | `ProductIssue`, `Complaint`, `SourceRecord` |
+| `release_linked_issues` | Issues traced to software releases | `Complaint`, `ProductIssue`, `Release` |
+| `support_resolution_timeline` | Support interactions & escalation status | `Customer`, `SupportInteraction`, `ProductIssue` |
 
 ---
 
-## Documentation Index
+## Architecture & Packages
 
-For contributors and developers working in this repository:
+| Workspace | Role | Key Modules |
+| :--- | :--- | :--- |
+| `@tracecase/web` | React 18 + Vite 6 dual-mode UI (`127.0.0.1:5173`) | [`App.tsx`](apps/web/src/App.tsx), [`LandingPage.tsx`](apps/web/src/LandingPage.tsx), [`RelateGraph.tsx`](apps/web/src/components/RelateGraph.tsx), [`demoData.ts`](apps/web/src/demoData.ts) |
+| `@tracecase/local-api` | Fastify v5 loopback service (`127.0.0.1:4000`) | [`server.ts`](apps/local-api/src/server.ts), [`case-manager.ts`](apps/local-api/src/case-manager.ts), [`importer.ts`](apps/local-api/src/importer.ts), [`ai-adapter.ts`](apps/local-api/src/ai-adapter.ts) |
+| `@tracecase/graph` | Relate wrapper, schema constraints, seed & queries | [`relate-store.ts`](packages/graph/src/relate-store.ts), [`schema.ts`](packages/graph/src/schema.ts), [`demo-seed.ts`](packages/graph/src/demo-seed.ts), [`queries.ts`](packages/graph/src/queries.ts) |
+| `@tracecase/contracts` | Shared TypeScript interfaces and DTOs | [`index.ts`](packages/contracts/src/index.ts) |
 
-1. [Workspace rules](AGENTS.md) — persistent scope, safety, and claim boundaries for agents and contributors.
-2. [Product requirements](docs/PRODUCT_REQUIREMENTS.md) — users, workflows, functional requirements (`FR-1`–`FR-8`), and v0.1 vs. deferred scope.
-3. [Architecture](docs/ARCHITECTURE.md) — monorepo layout, component responsibilities, persistence layout, `/api/v1` endpoints, and ADRs.
-4. [Data model](docs/DATA_MODEL.md) — Relate schema constraints, node labels, relationships, synthetic seed, and `EvidenceEnvelope` contract.
-5. [Security and privacy](docs/SECURITY_PRIVACY.md) — trust boundaries, implemented v0.1 controls, open gaps, and pilot readiness gates.
-6. [Implementation plan](docs/IMPLEMENTATION_PLAN.md) — milestone status (`0–8`), quality gates, and optional hackathon checklist.
-7. [Quality assurance](docs/QUALITY_ASSURANCE.md) — test suites, groundedness evaluation, and unautomated verification targets.
-8. [Operations](docs/OPERATIONS.md) — case storage, directory-store backup/restore, store locks, audit rotation, and deletion.
-9. [Verified resources](docs/RESOURCES.md) — pinned dependency/platform notes, official Relate references, and prohibited claims.
+<details>
+<summary>Full repository tree</summary>
+
+```text
+TraceCase/
+├── AGENTS.md                        # Workspace rules and claim boundaries
+├── LICENSE                          # Apache License, Version 2.0
+├── README.md                        # Project overview and quick start
+├── package.json                     # Workspace scripts and shared devDependencies
+├── package-lock.json                # Locked dependency tree
+├── tsconfig.base.json               # Shared strict TypeScript config
+├── eslint.config.mjs                # Root ESLint config
+├── .prettierrc                      # Code formatting config
+├── apps/
+│   ├── local-api/                   # Fastify v5 local service & tests
+│   └── web/                         # React 18 + Vite 6 application
+├── packages/
+│   ├── contracts/                   # Shared TypeScript contracts
+│   └── graph/                       # Relate store adapter, schema, queries & tests
+├── fixtures/                        # Synthetic CSV & JSON import samples
+└── docs/                            # Technical, product, security & ops docs
+```
+
+</details>
+
+---
+
+## Scope & Honest Boundaries
+
+- **Association vs. causation:** Graph paths and timelines show documented sequence and reviewed links; they do not establish causality unless explicitly stated in an imported record.
+- **Provenance scope:** SHA-256 digests verify whether retained bytes match the bytes hashed at ingestion; they do not prove source authenticity, trusted timestamps, tamper-proof custody, or legal admissibility.
+- **Single-machine v0.1 architecture:** `@relate/relate` uses a single writer per directory store with no clustering.
+- **Planned (post-v0.1):** Portable single-file `.rl` export/import via Relate CLI, HTML/PDF report formatting, interactive CSV/JSON field mapping, automated schema migrations, and multi-user authentication/tenant isolation.
+
+---
+
+## Documentation
+
+| Document | Audience & Focus |
+| :--- | :--- |
+| [Workspace Rules](AGENTS.md) | Engineering constraints, data boundaries, and verification policy |
+| [Product Requirements](docs/PRODUCT_REQUIREMENTS.md) | Users, core journeys, `FR-1`–`FR-8`, and v0.1 vs. deferred scope |
+| [Architecture](docs/ARCHITECTURE.md) | System boundaries, `/api/v1` endpoints, storage layout, and ADRs |
+| [Data Model](docs/DATA_MODEL.md) | Relate constraints, node/edge schema, synthetic seed, and `EvidenceEnvelope` |
+| [Security & Privacy](docs/SECURITY_PRIVACY.md) | Trust boundaries, threat model, v0.1 controls, and readiness gates |
+| [Implementation Plan](docs/IMPLEMENTATION_PLAN.md) | Milestone status (`0–8`), quality gates, and hackathon checklist |
+| [Quality Assurance](docs/QUALITY_ASSURANCE.md) | Test inventory, groundedness rubric, and unautomated checks |
+| [Operations](docs/OPERATIONS.md) | Case storage, directory backup/restore, store locks, and deletion |
+| [Verified Resources](docs/RESOURCES.md) | Pinned dependency notes, official Relate references, and claim rules |
 
 ---
 
