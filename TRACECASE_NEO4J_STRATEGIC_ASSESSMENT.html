@@ -1,0 +1,1378 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TraceCase–Neo4j Strategic Assessment &amp; Improvement Report</title>
+  <style>
+    :root {
+      --bg-page: hsl(210, 33%, 98%);
+      --bg-surface: hsl(0, 0%, 100%);
+      --bg-surface-alt: hsl(210, 29%, 96%);
+      --bg-glass: hsla(0, 0%, 100%, 0.86);
+      --bg-code: hsl(214, 32%, 94%);
+      --text-primary: hsl(222, 47%, 11%);
+      --text-secondary: hsl(215, 25%, 27%);
+      --text-muted: hsl(215, 16%, 44%);
+      --border-subtle: hsl(214, 24%, 88%);
+      --border-strong: hsl(214, 20%, 76%);
+      --accent: hsl(203, 75%, 29%);
+      --accent-hover: hsl(203, 78%, 22%);
+      --accent-soft: hsl(203, 82%, 94%);
+      --accent-text: hsl(203, 80%, 24%);
+      --p0-bg: hsl(0, 86%, 96%);
+      --p0-fg: hsl(0, 72%, 34%);
+      --p0-border: hsl(0, 74%, 82%);
+      --p1-bg: hsl(34, 94%, 94%);
+      --p1-fg: hsl(24, 84%, 30%);
+      --p1-border: hsl(32, 85%, 78%);
+      --p2-bg: hsl(204, 86%, 94%);
+      --p2-fg: hsl(204, 78%, 28%);
+      --p2-border: hsl(204, 72%, 78%);
+      --p3-bg: hsl(158, 58%, 93%);
+      --p3-fg: hsl(160, 78%, 22%);
+      --p3-border: hsl(158, 52%, 76%);
+      --warn-bg: hsl(45, 100%, 95%);
+      --warn-fg: hsl(32, 84%, 26%);
+      --warn-border: hsl(42, 86%, 74%);
+      --shadow-sm: 0 2px 8px -2px hsla(222, 47%, 11%, 0.06);
+      --shadow-md: 0 8px 24px -4px hsla(222, 47%, 11%, 0.08);
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    html[data-theme="dark"] {
+      --bg-page: hsl(222, 36%, 8%);
+      --bg-surface: hsl(222, 30%, 12%);
+      --bg-surface-alt: hsl(222, 28%, 16%);
+      --bg-glass: hsla(222, 30%, 12%, 0.88);
+      --bg-code: hsl(222, 28%, 18%);
+      --text-primary: hsl(210, 40%, 96%);
+      --text-secondary: hsl(214, 24%, 82%);
+      --text-muted: hsl(215, 16%, 64%);
+      --border-subtle: hsl(220, 22%, 22%);
+      --border-strong: hsl(220, 20%, 32%);
+      --accent: hsl(199, 86%, 62%);
+      --accent-hover: hsl(199, 90%, 72%);
+      --accent-soft: hsl(203, 55%, 18%);
+      --accent-text: hsl(199, 90%, 74%);
+      --p0-bg: hsl(0, 48%, 18%);
+      --p0-fg: hsl(0, 88%, 78%);
+      --p0-border: hsl(0, 50%, 34%);
+      --p1-bg: hsl(30, 50%, 18%);
+      --p1-fg: hsl(34, 92%, 74%);
+      --p1-border: hsl(30, 50%, 34%);
+      --p2-bg: hsl(204, 52%, 18%);
+      --p2-fg: hsl(202, 88%, 76%);
+      --p2-border: hsl(204, 50%, 34%);
+      --p3-bg: hsl(160, 46%, 16%);
+      --p3-fg: hsl(156, 72%, 72%);
+      --p3-border: hsl(160, 46%, 32%);
+      --warn-bg: hsl(40, 46%, 16%);
+      --warn-fg: hsl(44, 92%, 76%);
+      --warn-border: hsl(40, 48%, 34%);
+      --shadow-sm: 0 2px 10px -2px hsla(0, 0%, 0%, 0.35);
+      --shadow-md: 0 10px 28px -4px hsla(0, 0%, 0%, 0.45);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 1rem;
+      line-height: 1.65;
+      color: var(--text-primary);
+      background: var(--bg-page);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    a:hover { color: var(--accent-hover); }
+    a:focus-visible, button:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+
+    code, pre {
+      font-family: var(--font-mono);
+      font-size: 0.875em;
+    }
+    code {
+      background: var(--bg-code);
+      color: var(--text-primary);
+      padding: 0.14em 0.4em;
+      border-radius: 5px;
+      word-break: break-word;
+    }
+
+    /* Sticky Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .topbar-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 0.75rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: -0.01em;
+    }
+    .brand-badge {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      border: 1px solid var(--border-subtle);
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0.5rem 0.95rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      transition: transform 0.16s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.16s ease, border-color 0.16s ease;
+    }
+    .btn:hover {
+      background: var(--bg-surface-alt);
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+    .btn:active { transform: translateY(0); }
+    .btn-primary {
+      background: var(--accent);
+      color: hsl(0, 0%, 100%);
+      border-color: var(--accent);
+    }
+    html[data-theme="dark"] .btn-primary {
+      color: hsl(222, 47%, 11%);
+    }
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    /* Main Grid Layout */
+    .layout {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem 4rem;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 2rem;
+    }
+    @media (min-width: 1024px) {
+      .layout {
+        grid-template-columns: 270px minmax(0, 1fr);
+        align-items: start;
+      }
+    }
+
+    /* Sidebar TOC */
+    .toc {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 1rem 1.1rem;
+      box-shadow: var(--shadow-sm);
+    }
+    @media (min-width: 1024px) {
+      .toc {
+        position: sticky;
+        top: 4.85rem;
+        max-height: calc(100vh - 6rem);
+        overflow-y: auto;
+      }
+    }
+    .toc-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin: 0 0 0.75rem;
+    }
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+    .toc-link {
+      display: block;
+      padding: 0.42rem 0.6rem;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      text-decoration: none;
+      border-left: 3px solid transparent;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .toc-link:hover {
+      background: var(--bg-surface-alt);
+      color: var(--text-primary);
+    }
+    .toc-link.active {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      border-left-color: var(--accent);
+      font-weight: 600;
+    }
+    .toc-sub {
+      padding-left: 1.25rem;
+      font-size: 0.81rem;
+      color: var(--text-muted);
+    }
+
+    /* Content Area */
+    .content {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+    }
+
+    .hero-card, .section-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: clamp(1.25rem, 3vw, 2.25rem);
+      box-shadow: var(--shadow-sm);
+    }
+    .hero-card {
+      border-top: 4px solid var(--accent);
+      box-shadow: var(--shadow-md);
+    }
+
+    h1 {
+      font-size: clamp(1.65rem, 3.2vw, 2.4rem);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      margin: 0 0 0.9rem;
+    }
+    h2 {
+      font-size: clamp(1.3rem, 2.2vw, 1.7rem);
+      line-height: 1.28;
+      letter-spacing: -0.015em;
+      margin: 0 0 1rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 2px solid var(--border-subtle);
+      scroll-margin-top: 5.5rem;
+    }
+    h3 {
+      font-size: clamp(1.06rem, 1.6vw, 1.25rem);
+      line-height: 1.35;
+      margin: 1.5rem 0 0.65rem;
+      color: var(--text-primary);
+      scroll-margin-top: 5.5rem;
+    }
+    h4 {
+      font-size: 1rem;
+      margin: 1.1rem 0 0.45rem;
+      color: var(--text-primary);
+    }
+    p { margin: 0 0 0.9rem; color: var(--text-secondary); }
+    ul, ol { margin: 0 0 1rem; padding-left: 1.4rem; color: var(--text-secondary); }
+    li { margin-bottom: 0.45rem; }
+    li strong { color: var(--text-primary); }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.75rem;
+      margin: 1rem 0 1.25rem;
+    }
+    .meta-pill {
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 0.65rem 0.85rem;
+      font-size: 0.86rem;
+    }
+    .meta-label {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 0.2rem;
+    }
+
+    .callout {
+      border-radius: var(--radius-sm);
+      padding: 1rem 1.15rem;
+      margin: 1rem 0;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-alt);
+    }
+    .callout-warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-fg);
+    }
+    .callout-warn p, .callout-warn li, .callout-warn strong { color: inherit; }
+    .callout-verdict {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      border-left-width: 5px;
+    }
+    .callout-verdict p { color: var(--text-primary); font-weight: 500; margin: 0; }
+
+    /* Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin: 1rem 0 1.25rem;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      text-align: left;
+    }
+    th, td {
+      padding: 0.72rem 0.85rem;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: top;
+    }
+    thead th {
+      background: var(--bg-surface-alt);
+      color: var(--text-primary);
+      font-weight: 700;
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: var(--bg-surface-alt); }
+
+    /* Priority Badges & Filter Bar */
+    .badge {
+      display: inline-block;
+      padding: 0.16rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .badge-p0 { background: var(--p0-bg); color: var(--p0-fg); border-color: var(--p0-border); }
+    .badge-p1 { background: var(--p1-bg); color: var(--p1-fg); border-color: var(--p1-border); }
+    .badge-p2 { background: var(--p2-bg); color: var(--p2-fg); border-color: var(--p2-border); }
+    .badge-p3 { background: var(--p3-bg); color: var(--p3-fg); border-color: var(--p3-border); }
+
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin: 1rem 0;
+      padding: 0.75rem;
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+    }
+    .filter-label {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-right: 0.25rem;
+    }
+    .filter-btn {
+      min-height: 44px;
+      padding: 0.45rem 0.85rem;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .filter-btn[aria-pressed="true"] {
+      background: var(--accent);
+      color: hsl(0, 0%, 100%);
+      border-color: var(--accent);
+    }
+    html[data-theme="dark"] .filter-btn[aria-pressed="true"] {
+      color: hsl(222, 47%, 11%);
+    }
+
+    /* Recommendation Cards */
+    .rec-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    .rec-card {
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 1.1rem 1.2rem;
+      background: var(--bg-surface-alt);
+    }
+    .rec-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem;
+      margin-bottom: 0.65rem;
+    }
+    .rec-header h4 { margin: 0; font-size: 1.04rem; }
+    .rec-cols {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+    @media (min-width: 768px) {
+      .rec-cols { grid-template-columns: 1fr 1fr; }
+    }
+    .rec-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 0.75rem 0.9rem;
+      font-size: 0.9rem;
+    }
+    .rec-box-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 0.35rem;
+    }
+
+    /* Diagrams */
+    .diagram-box {
+      margin: 1.25rem 0;
+      padding: 1rem;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface-alt);
+    }
+    .diagram-box svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .diagram-caption {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: 0.6rem;
+      text-align: center;
+    }
+
+    /* Two-column comparison */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    @media (min-width: 768px) {
+      .two-col { grid-template-columns: 1fr 1fr; }
+    }
+    .panel {
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 1rem 1.1rem;
+    }
+    .panel h4 { margin-top: 0; }
+
+    details.ref-details {
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 0.8rem 1rem;
+      background: var(--bg-surface-alt);
+      margin-bottom: 0.85rem;
+    }
+    details.ref-details summary {
+      cursor: pointer;
+      font-weight: 700;
+      color: var(--text-primary);
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+    }
+
+    [hidden] { display: none !important; }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .btn, .toc-link, .filter-btn { transition: none; }
+      .btn:hover { transform: none; }
+    }
+
+    @media print {
+      body { background: #ffffff; color: #0f172a; font-size: 10.5pt; }
+      .topbar, .toc, .filter-bar { display: none !important; }
+      .layout { display: block; padding: 0; max-width: 100%; }
+      .hero-card, .section-card, .rec-card {
+        box-shadow: none;
+        border-color: #cbd5e1;
+        break-inside: avoid-page;
+      }
+      .rec-card, tr[data-priority] { display: block !important; }
+      tr[data-priority] { display: table-row !important; }
+      a { color: #0f172a; text-decoration: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar" role="banner">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span>TraceCase–Neo4j Strategic Assessment</span>
+        <span class="brand-badge">v0.1 &amp; @relate/relate@1.2.0</span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="btn" id="theme-toggle" aria-label="Toggle dark and light theme">
+          <span id="theme-toggle-label">Dark Mode</span>
+        </button>
+        <button type="button" class="btn btn-primary" id="print-btn">
+          Print / Save PDF
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="toc" aria-label="Report Sections">
+      <h2 class="toc-title">Report Navigation</h2>
+      <ul class="toc-list">
+        <li><a class="toc-link" href="#sec-exec">1. Executive Summary &amp; Verdict</a></li>
+        <li><a class="toc-link" href="#sec-r1">2. Neo4j Ecosystem Research (R1)</a></li>
+        <li><a class="toc-link toc-sub" href="#sec-2-1">2.1 Company &amp; Positioning</a></li>
+        <li><a class="toc-link toc-sub" href="#sec-2-2">2.2 Core Graph Capabilities</a></li>
+        <li><a class="toc-link toc-sub" href="#sec-2-3">2.3 Docs &amp; Developer Refs</a></li>
+        <li><a class="toc-link toc-sub" href="#sec-2-4">2.4 Relate Deep Dive (v1.2.0)</a></li>
+        <li><a class="toc-link toc-sub" href="#sec-2-5">2.5 AI Tooling &amp; GraphRAG</a></li>
+        <li><a class="toc-link toc-sub" href="#sec-2-6">2.6 Strategic Initiatives</a></li>
+        <li><a class="toc-link toc-sub" href="#sec-2-7">2.7 Community Signals</a></li>
+        <li><a class="toc-link" href="#sec-r2">3. TraceCase Alignment (R2)</a></li>
+        <li><a class="toc-link toc-sub" href="#sec-3-1">3.1 Implemented vs. Planned</a></li>
+        <li><a class="toc-link toc-sub" href="#sec-3-2">3.2 How TraceCase Helps Neo4j</a></li>
+        <li><a class="toc-link toc-sub" href="#sec-3-3">3.3 How Neo4j Helps TraceCase</a></li>
+        <li><a class="toc-link toc-sub" href="#sec-3-4">3.4 Gaps, Bugs &amp; Risks</a></li>
+        <li><a class="toc-link" href="#sec-caveats">4. Conflicting / Missing Evidence</a></li>
+        <li><a class="toc-link" href="#sec-r3">5. Recommendations (P0–P3)</a></li>
+        <li><a class="toc-link" href="#sec-refs">6. Reference &amp; Citation Index</a></li>
+      </ul>
+    </nav>
+
+    <main class="content" id="main-content">
+      <!-- HERO & METADATA -->
+      <section class="hero-card" aria-labelledby="report-title">
+        <h1 id="report-title">TraceCase–Neo4j Strategic Assessment &amp; Improvement Report</h1>
+        <div class="meta-grid">
+          <div class="meta-pill">
+            <span class="meta-label">Report Date</span>
+            2026-11-26
+          </div>
+          <div class="meta-pill">
+            <span class="meta-label">Target Codebase</span>
+            <code>TraceCase v0.1.0</code> (commit <code>39c2433</code>)
+          </div>
+          <div class="meta-pill">
+            <span class="meta-label">Pinned Graph Engine</span>
+            <code>@relate/relate@1.2.0</code> (<code>relatedb/relate</code>, C ABI v2)
+          </div>
+          <div class="meta-pill">
+            <span class="meta-label">Assessment Scope</span>
+            R1 (Neo4j Research) · R2 (Alignment) · R3 (Roadmap) · R4 (Parity)
+          </div>
+        </div>
+
+        <div class="callout callout-warn">
+          <strong>Mandatory Claim &amp; Evidence Boundaries (per <code>AGENTS.md</code>):</strong>
+          <ul>
+            <li><strong>Implemented v0.1 vs. Planned/Proposed:</strong> Currently implemented <code>v0.1</code> behavior is strictly separated from planned, deferred, or newly proposed capabilities.</li>
+            <li><strong>SHA-256 Provenance Scope:</strong> SHA-256 digests compare retained source bytes against bytes hashed at ingestion; they verify byte integrity relative to ingestion and do <strong>not</strong> prove source authenticity, trusted timestamps, tamper-proof custody, or legal admissibility.</li>
+            <li><strong>Association vs. Causation:</strong> Graph paths and timelines establish documented temporal sequence and reviewed links only; they do <strong>not</strong> prove causation or justify invented confidence percentages.</li>
+            <li><strong>Security Posture:</strong> TraceCase v0.1 is a loopback-only (<code>127.0.0.1</code>) personal-use local baseline with documented pilot gates—not "100% private," "enterprise-ready," "production-ready," or "fully secure."</li>
+            <li><strong>Synthetic Data:</strong> All case examples (<code>Northstar Labs</code>, <code>crm:acct-104</code>, <code>case-alpha-seed</code>) and fixtures (<code>fixtures/sample_support_tickets.*</code>) are wholly synthetic.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- SECTION 1: EXECUTIVE SUMMARY -->
+      <section class="section-card" id="sec-exec" aria-labelledby="h-exec">
+        <h2 id="h-exec">1. Executive Summary &amp; Strategic Verdict</h2>
+
+        <h3>1.1 Headline Strategic Verdict</h3>
+        <div class="callout callout-verdict">
+          <p>TraceCase is strongly aligned with Neo4j's November 2026 strategic pivot toward embedded, agent-native GraphRAG (Relate by Neo4j, <code>relatedb/relate</code>), while providing concrete architectural proof of how to solve the Neo4j community's #1 production AI blocker—LLM Cypher hallucination and prompt-injection risk—without sacrificing deterministic provenance.</p>
+        </div>
+        <p style="margin-top: 0.9rem;">
+          By pinning <code>@relate/relate@1.2.0</code> inside a local-first TypeScript/Fastify/React monorepo (<code>packages/contracts</code>, <code>packages/graph</code>, <code>apps/local-api</code>, <code>apps/web</code>), TraceCase validates Neo4j's "SQLite for property graphs" thesis on a concrete enterprise vertical (customer churn investigation). At the same time, direct inspection of both ecosystems reveals an asymmetric opportunity gap: TraceCase currently uses only a narrow slice of <code>@relate/relate@1.2.0</code> (directory stores, basic Cypher CRUD, <code>result.graph()</code>, and <code>elapsedMs</code>), leaving high-leverage capabilities already installed in <code>node_modules/@relate/relate</code> (<code>CypherVector</code>, native <code>.rl</code> file portability, <code>EXPLAIN</code>/<code>PROFILE</code> <code>PlanDocument</code> counters, <code>UNWIND</code> batching, and <code>relate serve --mcp stdio</code>) unused—and carries <strong>seven concrete v0.1 defects and doc-sync drifts</strong> that must be resolved before broader developer showcasing or pilot adoption.
+        </p>
+
+        <h3>1.2 Key Findings at a Glance</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Dimension</th>
+                <th>Strategic Finding</th>
+                <th>Verified Evidence Anchor</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Neo4j Market &amp; AI Direction</strong></td>
+                <td>Neo4j (<code>$200M+</code> ARR as of Nov 2024; <code>84%</code> Fortune 100) has repositioned around <strong>"Context, Connected"</strong>—pairing enterprise cloud scale (<code>Infinigraph</code>, <code>Virtual Graph</code>, <code>Aura Agent</code>) with an open-source Rust embedded engine (<code>relatedb/relate</code>, NODES 2026) for local-first AI agents.</td>
+                <td><a href="https://www.prnewswire.com/news-releases/neo4j-surpasses-200m-in-revenue-accelerates-leadership-in-genai-driven-graph-technology-302310118.html">PRNewswire (2024-11-19)</a>; <a href="https://neo4j.com/blog/meet-relate-by-neo4j-embedded-database-ai-agents/">Neo4j Blog — Meet Relate</a></td>
+              </tr>
+              <tr>
+                <td><strong>TraceCase's Value to Neo4j</strong></td>
+                <td>TraceCase serves as a clean <code>@relate/relate@1.2.0</code> flagship domain app, surfaces a real C ABI/JS wrapper gap (missing <code>.close()</code>/<code>.disconnect()</code> methods requiring direct <code>koffi</code> calls), and demonstrates <strong>allowlisted parameterized Cypher templates</strong> as a safer alternative to raw LLM Text2Cypher.</td>
+                <td><code>packages/graph/src/relate-store.ts:23-61, 226-250</code>; <code>packages/graph/src/queries.ts:19-195</code></td>
+              </tr>
+              <tr>
+                <td><strong>Neo4j's Value to TraceCase</strong></td>
+                <td>Neo4j's <code>v1.2.0</code> engine and GraphRAG ecosystem offer TraceCase zero-dependency vector search (<code>CypherVector</code> + <code>SEARCH</code>), portable <code>.rl</code> case bundles, query plan telemetry (<code>relate.plan/v1</code>), schema-constrained entity extraction patterns, and a clean Bolt scale-up path to AuraDB.</td>
+                <td><code>node_modules/@relate/relate/index.d.ts:267-312</code>; <a href="https://relatedb.ai/docs/limitations/">Relate Limitations</a>; <a href="https://github.com/neo4j/neo4j-graphrag-python">neo4j-graphrag-python</a></td>
+              </tr>
+              <tr>
+                <td><strong>Critical v0.1 Defects &amp; Drift</strong></td>
+                <td><code>verifyDigest('file-demo-001')</code> fails on disk lookup (<code>file-demo-001</code> vs <code>file-demo-001_</code>); <code>executiveReport.ts:260</code> hardcodes <code>$120,000 ARR</code>; <code>importer.ts</code> leaves 3 of 5 query intents unreachable on new imports; <code>docs/*.md</code> &amp; <code>README.md:180</code> falsely claim <code>AiAdapter</code> &amp; HTML reports are deferred/unexposed; <code>apps/web/src/index.css:6</code> requests Google Fonts externally.</td>
+                <td><code>apps/local-api/src/importer.ts:244-285, 368</code>; <code>apps/web/src/utils/executiveReport.ts:260</code>; <code>apps/local-api/src/server.ts:505-564</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>1.3 Priority Roadmap Matrix (<code>P0</code>–<code>P3</code>)</h3>
+        <div class="filter-bar" role="group" aria-label="Filter roadmap by priority">
+          <span class="filter-label">Filter Priority:</span>
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All (14)</button>
+          <button type="button" class="filter-btn" data-filter="P0" aria-pressed="false">P0 Immediate (4)</button>
+          <button type="button" class="filter-btn" data-filter="P1" aria-pressed="false">P1 Core Unlock (4)</button>
+          <button type="button" class="filter-btn" data-filter="P2" aria-pressed="false">P2 Hardening &amp; Interop (4)</button>
+          <button type="button" class="filter-btn" data-filter="P3" aria-pressed="false">P3 Scale-Up (2)</button>
+        </div>
+
+        <div class="table-wrap">
+          <table id="roadmap-matrix">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Priority</th>
+                <th>Initiative</th>
+                <th>Neo4j Finding Anchor</th>
+                <th>TraceCase Gap / Target</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-priority="P0"><td><strong>P0-1</strong></td><td><span class="badge badge-p0">P0 Immediate</span></td><td>Fix <code>verifyDigest('file-demo-001')</code> &amp; expose <code>sources[]</code> in <code>CaseDetail</code></td><td>Relate security/integrity verification baseline</td><td><code>importer.ts:368</code> vs <code>case-manager.ts:385</code>; <code>App.tsx:2059</code></td></tr>
+              <tr data-priority="P0"><td><strong>P0-2</strong></td><td><span class="badge badge-p0">P0 Immediate</span></td><td>Remove hardcoded <code>$120,000 ARR</code> in HTML report &amp; scenario banner</td><td>Evidence-grounded, non-fabricated reporting norms</td><td><code>executiveReport.ts:260</code>; <code>App.tsx:1187</code></td></tr>
+              <tr data-priority="P0"><td><strong>P0-3</strong></td><td><span class="badge badge-p0">P0 Immediate</span></td><td>Sync <code>docs/*.md</code>, <code>README.md</code>, <code>DEVPOST_SUBMISSION.md</code> &amp; temporal <code>&lt;=</code> filter</td><td>Accurate <code>v1.2.0</code> capability &amp; Cypher documentation</td><td><code>docs/*.md</code>; <code>README.md:13,43,180,244</code>; <code>queries.ts:35-58</code></td></tr>
+              <tr data-priority="P0"><td><strong>P0-4</strong></td><td><span class="badge badge-p0">P0 Immediate</span></td><td>Self-host <code>Inter</code> font &amp; fix <code>schema.ts</code>, CSV multiline, <code>createBackup</code>, test <code>dataDir</code></td><td>Zero-egress local-first reliability (Relate local posture)</td><td><code>index.css:6</code>; <code>schema.ts:26-28</code>; <code>importer.ts:33</code>; <code>case-manager.ts:485</code>; <code>server.test.ts:214</code></td></tr>
+              <tr data-priority="P1"><td><strong>P1-1</strong></td><td><span class="badge badge-p1">P1 Core Unlock</span></td><td>Schema-constrained ingestion for <code>ProductIssue</code>/<code>Release</code>/<code>SupportInteraction</code>/<code>ChurnEvent</code> + <code>UNWIND</code></td><td><code>neo4j-graphrag</code> / <code>llm-graph-builder</code> schema extraction &amp; entity resolution</td><td><code>importer.ts:244-285</code>; <code>queries.ts:35-194</code></td></tr>
+              <tr data-priority="P1"><td><strong>P1-2</strong></td><td><span class="badge badge-p1">P1 Core Unlock</span></td><td>Adopt <code>@relate/relate@1.2.0</code> <code>CypherVector</code> + Cypher 25 <code>SEARCH</code> hybrid retrieval</td><td>Relate <code>CypherVector</code> + Cypher 25 <code>SEARCH</code> solving community "dual-store tax"</td><td><code>node_modules/@relate/relate/index.d.ts:267-277</code>; <code>queries.ts</code></td></tr>
+              <tr data-priority="P1"><td><strong>P1-3</strong></td><td><span class="badge badge-p1">P1 Core Unlock</span></td><td>Portable <code>.rl</code> case bundle export/import &amp; lazy <code>listCases()</code> store opening</td><td>Relate <code>.rl</code> single-file portability &amp; single-writer lock semantics</td><td><code>node_modules/@relate/relate/index.d.ts:5-8</code>; <code>case-manager.ts:152</code></td></tr>
+              <tr data-priority="P1"><td><strong>P1-4</strong></td><td><span class="badge badge-p1">P1 Core Unlock</span></td><td>Surface <code>EXPLAIN</code>/<code>PROFILE</code> (<code>relate.plan/v1</code>) telemetry &amp; upgrade <code>RelateGraph.tsx</code></td><td>Relate <code>ResultSummary.plan</code> (<code>db_hits</code>, <code>hops</code>, <code>memory_bytes</code>)</td><td><code>node_modules/@relate/relate/index.d.ts:110-149</code>; <code>RelateGraph.tsx:80-83</code></td></tr>
+              <tr data-priority="P2"><td><strong>P2-1</strong></td><td><span class="badge badge-p2">P2 Hardening</span></td><td>Harden <code>POST /ai-synthesis</code> envelope validation, <code>records[].text</code> injection scan &amp; audit action</td><td>Relate/Neo4j prompt-injection &amp; schema-grounding guardrails</td><td><code>server.ts:535-555</code>; <code>ai-adapter.ts:94-126</code>; <code>contracts/index.ts:172</code></td></tr>
+              <tr data-priority="P2"><td><strong>P2-2</strong></td><td><span class="badge badge-p2">P2 Interop</span></td><td>Read-only MCP tool bridge (<code>relate serve --mcp stdio</code> / allowlisted MCP) &amp; TOON summaries</td><td><code>neo4j/mcp</code>, <code>mcp-neo4j</code>, Relate Agent Mode TOON &amp; <code>relate serve --mcp stdio</code></td><td><code>apps/local-api/src/server.ts</code>; <code>queries.ts</code></td></tr>
+              <tr data-priority="P2"><td><strong>P2-3</strong></td><td><span class="badge badge-p2">P2 Quality</span></td><td>Add <code>@tracecase/web</code> UI/E2E tests &amp; missing backend edge-case coverage (<code>423</code>, CSV, HTML)</td><td>Relate/Neo4j high-assurance validation discipline</td><td><code>apps/web/package.json:6-11</code>; <code>docs/QUALITY_ASSURANCE.md</code></td></tr>
+              <tr data-priority="P2"><td><strong>P2-4</strong></td><td><span class="badge badge-p2">P2 Modeling</span></td><td>Bi-temporal relationship validity &amp; contradictory-evidence fixture</td><td>Graphiti/Zep bi-temporal context &amp; <code>neo4j-labs/agent-memory</code> traces</td><td><code>packages/graph/src/demo-seed.ts</code>; <code>docs/DATA_MODEL.md</code></td></tr>
+              <tr data-priority="P3"><td><strong>P3-1</strong></td><td><span class="badge badge-p3">P3 Scale-Up</span></td><td>Optional <code>neo4j-driver</code> / <code>relate serve --bolt</code> backend adapter &amp; cross-account analytics</td><td>Neo4j Server / AuraDB (<code>neo4j-driver</code> v6.x) &amp; Relate Bolt compatibility</td><td><code>packages/graph/src/relate-store.ts</code>; <code>queries.ts:93-123</code></td></tr>
+              <tr data-priority="P3"><td><strong>P3-2</strong></td><td><span class="badge badge-p3">P3 Ecosystem</span></td><td>Upstream <code>Database.close()</code>/<code>Connection.disconnect()</code> PR to <code>relatedb/relate</code> &amp; team pilot auth/CSRF</td><td><code>relatedb/relate</code> C ABI wrapper parity &amp; Neo4j Enterprise RBAC/TLS patterns</td><td><code>relate-store.ts:23-61</code>; <code>docs/SECURITY_PRIVACY.md</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION 2: EXTERNAL RESEARCH (R1) -->
+      <section class="section-card" id="sec-r1" aria-labelledby="h-r1">
+        <h2 id="h-r1">2. External Research: Neo4j Company, Ecosystem, Technology &amp; Community (R1)</h2>
+
+        <h3 id="sec-2-1">2.1 Company Overview, Leadership, Scale &amp; Official Website Positioning</h3>
+        <ul>
+          <li><strong>Corporate Identity &amp; Mission:</strong> Founded in 2000 (formally incorporated in 2007/2010), Neo4j pioneered the labeled property graph (LPG) data model and native graph database engine, stating its corporate mission as <strong>"To help the world make sense of data"</strong> (<a href="https://neo4j.com/">Neo4j</a>, <a href="https://en.wikipedia.org/wiki/Neo4j">Wikipedia</a>).</li>
+          <li><strong>Executive Leadership:</strong> <strong>Emil Eifrem</strong> (Co-Founder &amp; CEO; <a href="https://neo4j.com/">Neo4j</a>, <a href="https://www.prnewswire.com/news-releases/neo4j-surpasses-200m-in-revenue-accelerates-leadership-in-genai-driven-graph-technology-302310118.html">PRNewswire</a>), <strong>Sudhir Hasbe</strong> (President of Technology / Chief Product Officer, ex-Google Cloud BigQuery product leader; <a href="https://neo4j.com/">Neo4j</a>, <a href="https://en.wikipedia.org/wiki/Neo4j">Wikipedia</a>), <strong>Philip Rathle</strong> (Chief Technology Officer, driving ISO GQL standardization; <a href="https://en.wikipedia.org/wiki/Neo4j">Wikipedia</a>), and <strong>Mark Woodhams</strong> (Chief Revenue Officer; <a href="https://neo4j.com/">Neo4j</a>).</li>
+          <li><strong>Verified Financial Scale &amp; Enterprise Footprint:</strong> On <strong>November 19, 2024</strong>, Neo4j announced surpassing <strong>$200 million in Annual Recurring Revenue (ARR)</strong>, doubling revenue over the preceding three years via Aura cloud and GenAI/GraphRAG adoption, and serving <strong>84% of the Fortune 100</strong> and <strong>58% of the Fortune 500</strong> (<a href="https://www.prnewswire.com/news-releases/neo4j-surpasses-200m-in-revenue-accelerates-leadership-in-genai-driven-graph-technology-302310118.html">PRNewswire</a>). <em>(Caveat: no verified public ARR update post-November 2024 was disclosed in consulted sources; see Section 4.)</em> Total venture funding is roughly <strong>$581 million</strong> (including a $325M Series F backed by Eurazeo, Inovia Capital, GV, Morgan Stanley Expansion Capital, and One Peak) at a reported private valuation of <strong>~$2.0B–$2.2B</strong> (<a href="https://en.wikipedia.org/wiki/Neo4j">Wikipedia</a>).</li>
+          <li><strong>Official Website Positioning (<code>neo4j.com</code>):</strong> Neo4j positions itself as the <strong>deterministic knowledge, context, and memory substrate for Generative AI, GraphRAG, and Agentic AI</strong> (under themes such as <strong>"Context, Connected"</strong> at NODES 2026) (<a href="https://neo4j.com/">Neo4j</a>, <a href="https://neo4j.com/blog/meet-relate-by-neo4j-embedded-database-ai-agents/">Neo4j Blog — Meet Relate</a>).</li>
+        </ul>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Product / Offering</th>
+                <th>Deployment Model</th>
+                <th>Strategic Role &amp; Capabilities</th>
+                <th>Source</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Neo4j AuraDB</strong></td><td>Managed Cloud DBaaS (AWS, GCP, Azure)</td><td>Core cloud graph database across Free, Professional, Business Critical, and Virtual Dedicated Cloud (VDC) tiers</td><td><a href="https://neo4j.com/product/auradb/">Neo4j AuraDB</a></td></tr>
+              <tr><td><strong>Neo4j Aura Graph Analytics</strong></td><td>Serverless Managed Analytics</td><td>Zero-ETL graph algorithms running directly over Snowflake, Databricks, BigQuery, and Microsoft OneLake (launched May 7, 2025)</td><td><a href="https://neo4j.com/press-releases/neo4j-aura-graph-analytics-launch/">Neo4j Press Release</a></td></tr>
+              <tr><td><strong>Neo4j Aura Agent</strong></td><td>Managed Cloud Agent Platform</td><td>Low-/no-code, ontology-grounded agent builder inside AuraDB with 1-click MCP deployment (GA Feb 3, 2026)</td><td><a href="https://neo4j.com/blog/neo4j-aura-agent-general-availability/">Neo4j Blog</a></td></tr>
+              <tr><td><strong>Neo4j Virtual Graph</strong></td><td>Cloud Zero-Copy Federation</td><td>Translates Cypher to SQL on-the-fly over Snowflake, Databricks, and BigQuery without ETL duplication (GA Nov 16, 2026)</td><td><a href="https://neo4j.com/blog/neo4j-virtual-graph-generally-available/">Neo4j Blog</a></td></tr>
+              <tr><td><strong>Neo4j Graph Database</strong></td><td>Self-Managed Server (JVM)</td><td>Enterprise (Causal Clustering, RBAC/SSO, Infinigraph) and Community Edition (GPLv3 single-instance)</td><td><a href="https://neo4j.com/product/neo4j-graph-database/">Neo4j Graph Database</a></td></tr>
+              <tr><td><strong>Relate by Neo4j (<code>relatedb/relate</code>)</strong></td><td>Open-Source Embedded (Rust)</td><td>In-process, zero-server embedded property graph for AI agents (<code>:memory:</code>, directory, <code>.rl</code>, WASM), launched at NODES 2026</td><td><a href="https://neo4j.com/blog/meet-relate-by-neo4j-embedded-database-ai-agents/">Neo4j Blog</a>, <a href="https://github.com/relatedb/relate">GitHub</a></td></tr>
+              <tr><td><strong>Neo4j Desktop 2.x &amp; Workspace</strong></td><td>Local Workstation UI</td><td>Local developer modeling/querying and Aura management (increasingly replacing legacy Sandbox flows)</td><td><a href="https://neo4j.com/docs/">Neo4j Docs</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="diagram-box">
+          <svg viewBox="0 0 880 280" role="img" aria-labelledby="diag1-title diag1-desc">
+            <title id="diag1-title">Neo4j 2026 Platform Landscape and Relate Embedded Positioning</title>
+            <desc id="diag1-desc">Diagram comparing Neo4j Cloud/Enterprise Server tiers (AuraDB, Infinigraph, Virtual Graph, Aura Agent) with the embedded Rust Relate tier used by TraceCase over C ABI v2 and Bolt.</desc>
+            <rect x="10" y="10" width="860" height="260" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+            <text x="28" y="38" font-size="14" font-weight="700" fill="#0f172a">Neo4j 2026 Platform Spectrum: Cloud Lakehouse &amp; Server vs. Embedded Agent Layer</text>
+            <!-- Left Cloud/Enterprise Block -->
+            <rect x="28" y="56" width="400" height="196" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5" />
+            <text x="44" y="80" font-size="13" font-weight="700" fill="#0c4a6e">Cloud &amp; Enterprise Server Tier (JVM / Distributed)</text>
+            <rect x="44" y="94" width="178" height="62" rx="7" fill="#ffffff" stroke="#7dd3fc" />
+            <text x="54" y="116" font-size="12" font-weight="700" fill="#0f172a">AuraDB &amp; Enterprise</text>
+            <text x="54" y="134" font-size="11" fill="#475569">Infinigraph 100TB+ · Block Format</text>
+            <text x="54" y="149" font-size="11" fill="#475569">ACID · Causal Clustering · RBAC</text>
+            <rect x="234" y="94" width="178" height="62" rx="7" fill="#ffffff" stroke="#7dd3fc" />
+            <text x="244" y="116" font-size="12" font-weight="700" fill="#0f172a">Virtual Graph &amp; Analytics</text>
+            <text x="244" y="134" font-size="11" fill="#475569">Snowflake · Databricks · BigQuery</text>
+            <text x="244" y="149" font-size="11" fill="#475569">Microsoft Fabric · Zero-ETL</text>
+            <rect x="44" y="168" width="368" height="68" rx="7" fill="#ffffff" stroke="#7dd3fc" />
+            <text x="54" y="190" font-size="12" font-weight="700" fill="#0f172a">Cypher 25 / ISO GQL · Aura Agent · GDS · Lucene Vector/Full-Text</text>
+            <text x="54" y="210" font-size="11" fill="#475569">Accessed via neo4j-driver (Bolt), neo4j-graphrag-python, neo4j/mcp</text>
+            <text x="54" y="226" font-size="11" fill="#0284c7">Scale-Up Target for TraceCase P3-1 (via BoltGraphStore)</text>
+
+            <!-- Bridge Arrow -->
+            <line x1="432" y1="154" x2="472" y2="154" stroke="#0f172a" stroke-width="2" stroke-dasharray="4 3" />
+            <polygon points="472,149 482,154 472,159" fill="#0f172a" />
+            <polygon points="438,149 428,154 438,159" fill="#0f172a" />
+            <text x="455" y="140" text-anchor="middle" font-size="10" font-weight="700" fill="#334155">Bolt /</text>
+            <text x="455" y="173" text-anchor="middle" font-size="10" font-weight="700" fill="#334155">Cypher 25</text>
+
+            <!-- Right Embedded Relate Block -->
+            <rect x="484" y="56" width="368" height="196" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+            <text x="500" y="80" font-size="13" font-weight="700" fill="#065f46">Embedded AI-Agent Tier (Rust, Zero-Server)</text>
+            <rect x="500" y="94" width="336" height="72" rx="7" fill="#ffffff" stroke="#6ee7b7" />
+            <text x="512" y="116" font-size="12" font-weight="700" fill="#0f172a">Relate by Neo4j (relatedb/relate · @relate/relate@1.2.0)</text>
+            <text x="512" y="134" font-size="11" fill="#475569">Modes: :memory: · Directory (WAL+Parquet) · .rl · WASM (OPFS)</text>
+            <text x="512" y="150" font-size="11" fill="#475569">C ABI v2 (koffi) · CypherVector · EXPLAIN/PROFILE · TOON · MCP</text>
+            <rect x="500" y="176" width="336" height="60" rx="7" fill="#065f46" />
+            <text x="512" y="198" font-size="12" font-weight="700" fill="#ffffff">TraceCase v0.1 Workspace (Active Position)</text>
+            <text x="512" y="216" font-size="11" fill="#d1fae5">Directory stores · 7 constraints · 5 allowlisted intents · SHA-256</text>
+          </svg>
+          <p class="diagram-caption">Figure 1: Neo4j 2026 platform architecture showing where embedded Relate (<code>relatedb/relate@1.2.0</code>) and TraceCase sit relative to Neo4j's Cloud/Enterprise Server tier.</p>
+        </div>
+
+        <h3 id="sec-2-2">2.2 Core Graph Database Capabilities</h3>
+        <ol>
+          <li><strong>Labeled Property Graph (LPG), Index-Free Adjacency &amp; ACID:</strong> Entities are stored as labeled nodes with key-value properties connected by directed, typed relationships that also carry properties (<a href="https://neo4j.com/product/neo4j-graph-database/">Neo4j Graph Database</a>). Native graph storage maintains direct physical adjacency pointers rather than runtime join tables, preserving constant-time traversal per hop regardless of total graph size, backed by full ACID transactions (<a href="https://neo4j.com/product/neo4j-graph-database/">Neo4j Graph Database</a>).</li>
+          <li><strong>Block Format &amp; Infinigraph (<code>100TB+</code> Scale):</strong> Neo4j Enterprise uses <strong>Block format</strong> as its default storage engine, supporting GQL identifiers up to 16,383 characters and compact space reuse. <strong>Infinigraph</strong> adds <strong>property sharding</strong>—separating the structural topology shard from hash-distributed property shards while preserving transparent Cypher queries and ACID writes at 100TB+ enterprise scale (<a href="https://neo4j.com/docs/">Neo4j Docs</a>, <a href="https://neo4j.com/blog/2025-year-of-ai-and-scalability/">Neo4j Blog — 2025 Year of AI and Scalability</a>).</li>
+          <li><strong><code>YYYY.MM</code> Calendar Versioning, Cypher 25 &amp; ISO GQL (<code>ISO/IEC 39075</code>):</strong> Beginning with <code>2025.01</code>, Neo4j replaced <code>5.x</code> semantic versioning with <code>YYYY.MM</code> calendar versioning to decouple server releases from query language versions (<a href="https://neo4j.com/docs/">Neo4j Docs</a>). <strong>Cypher 25</strong> (introduced alongside <code>2025.06</code>, running side-by-side with frozen Cypher 5) adds native clauses such as <code>SEARCH</code> (<a href="https://neo4j.com/docs/cypher-manual/current/clauses/search/">Cypher Manual — SEARCH</a>). Following the April 2024 publication of <strong>ISO GQL (<code>ISO/IEC 39075</code>)</strong>, Neo4j aligned Cypher 25 syntax, identifier semantics, and <code>GQLSTATUS</code> diagnostic codes with the international standard (<a href="https://neo4j.com/blog/iso-gql-database-language/">Neo4j Blog — ISO GQL</a>, <a href="https://neo4j.com/docs/cypher-manual/current/introduction/gql-conformance/">GQL Conformance</a>).</li>
+          <li><strong>Vector Search, Full-Text Search &amp; Graph Data Science (GDS):</strong> Native Apache Lucene vector similarity indexes (<a href="https://neo4j.com/docs/cypher-manual/current/indexes/search-indexes/vector-indexes/">Vector Indexes</a>) and lexical full-text indexes (<a href="https://neo4j.com/docs/cypher-manual/current/indexes/search-indexes/full-text-indexes/">Full-Text Indexes</a>) are queryable via Cypher 25 <code>SEARCH</code> for hybrid retrieval. <strong>GDS</strong> provides parallelized in-memory centrality, community detection, pathfinding, similarity, and ML pipelines (<a href="https://neo4j.com/docs/graph-data-science/current/">GDS Docs</a>, <a href="https://neo4j.com/press-releases/neo4j-aura-graph-analytics-launch/">Aura Graph Analytics PR</a>).</li>
+          <li><strong>Deployment, Licensing &amp; Pricing Tiers:</strong> <strong>Community Edition</strong> (GPLv3, single-instance, no Causal Clustering or RBAC); <strong>Enterprise Edition</strong> (closed-source commercial license via sales, commonly reported in community benchmarks at ~$3,000–$6,000/core/year or $20k–$200k+ annual contracts; <a href="https://community.neo4j.com/t/pricing-details-on-using-enterprise-edition/80862">Community Pricing Thread</a>); and <strong>AuraDB</strong> (<a href="https://neo4j.com/product/auradb/">AuraDB</a>): <strong>Free</strong> ($0, 200K nodes / 400K relationships cap, 72h auto-pause, 30-day deletion), <strong>Professional</strong> (~$65/GB RAM/mo hourly equivalent, single-zone, 7-day backups; <a href="https://community.neo4j.com/t/how-exactly-neo4j-aura-price-is-formed/48710">Aura Pricing Thread</a>), <strong>Business Critical</strong> (~$146/GB/mo equivalent, multi-zone HA, 99.95% SLA, RBAC/SSO, hourly PITR), and <strong>VDC</strong> (custom contract, VPC isolation, CMEK, SOC 2/HIPAA/GDPR).</li>
+        </ol>
+
+        <h3 id="sec-2-3">2.3 Official Documentation &amp; Developer References</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Resource</th>
+                <th>Verified URL</th>
+                <th>Scope &amp; Developer Purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Neo4j Docs Hub</strong></td><td><a href="https://neo4j.com/docs/"><code>https://neo4j.com/docs/</code></a></td><td>Central portal across Server, Aura, Cypher, GDS, Drivers, and GenAI</td></tr>
+              <tr><td><strong>Cypher Manual (<code>SEARCH</code>, Vector, Full-Text, GQL)</strong></td><td><a href="https://neo4j.com/docs/cypher-manual/current/clauses/search/"><code>/clauses/search/</code></a> · <a href="https://neo4j.com/docs/cypher-manual/current/indexes/search-indexes/vector-indexes/"><code>/vector-indexes/</code></a> · <a href="https://neo4j.com/docs/cypher-manual/current/indexes/search-indexes/full-text-indexes/"><code>/full-text-indexes/</code></a> · <a href="https://neo4j.com/docs/cypher-manual/current/introduction/gql-conformance/"><code>/gql-conformance/</code></a></td><td>Cypher 25 <code>SEARCH</code> syntax, native Lucene vector/lexical indexes, and ISO GQL conformance</td></tr>
+              <tr><td><strong>JavaScript/TS Driver (<code>neo4j-driver</code>)</strong></td><td><a href="https://neo4j.com/docs/javascript-driver/current/datatypes/"><code>/javascript-driver/current/datatypes/</code></a> · <a href="https://www.npmjs.com/package/neo4j-driver"><code>npmjs.com/package/neo4j-driver</code></a></td><td>Official Apache-2.0 Bolt driver (<code>6.x</code>) for Neo4j Server, AuraDB, and <code>relate serve --bolt</code></td></tr>
+              <tr><td><strong>GenAI &amp; GraphRAG Docs</strong></td><td><a href="https://neo4j.com/docs/genai/"><code>https://neo4j.com/docs/genai/</code></a></td><td>Official reference for GraphRAG retrievers, vector indexes, and agent workflows</td></tr>
+              <tr><td><strong>GraphRAG Python (<code>neo4j-graphrag</code>)</strong></td><td><a href="https://github.com/neo4j/neo4j-graphrag-python"><code>github.com/neo4j/neo4j-graphrag-python</code></a> · <a href="https://pypi.org/project/neo4j-graphrag/"><code>pypi.org/project/neo4j-graphrag/</code></a></td><td>First-party Python package (Apache-2.0): Vector, VectorCypher, Hybrid, HybridCypher, Text2Cypher retrievers + <code>SimpleKGPipeline</code></td></tr>
+              <tr><td><strong>Official Neo4j MCP Servers</strong></td><td><a href="https://github.com/neo4j-contrib/mcp-neo4j"><code>github.com/neo4j-contrib/mcp-neo4j</code></a> · <a href="https://github.com/neo4j/mcp"><code>github.com/neo4j/mcp</code></a></td><td>Model Context Protocol servers exposing schema introspection and <code>EXPLAIN</code>-checked Cypher execution</td></tr>
+              <tr><td><strong>LLM Knowledge Graph Builder</strong></td><td><a href="https://github.com/neo4j-labs/llm-graph-builder"><code>github.com/neo4j-labs/llm-graph-builder</code></a></td><td>Neo4j Labs tool converting PDFs, web pages, YouTube, and S3/GCS objects into schema-guided knowledge graphs</td></tr>
+              <tr><td><strong>Neo4j Agent Memory</strong></td><td><a href="https://github.com/neo4j-labs/agent-memory"><code>github.com/neo4j-labs/agent-memory</code></a></td><td>Neo4j Labs graph-native short-term, long-term, and episodic reasoning-trace memory (Python &amp; TypeScript SDKs)</td></tr>
+              <tr><td><strong>Docker GenAI Stack</strong></td><td><a href="https://github.com/docker/genai-stack"><code>github.com/docker/genai-stack</code></a></td><td>Reference Compose stack pairing Neo4j, LangChain, Ollama/OpenAI, and FastAPI/Streamlit</td></tr>
+              <tr><td><strong>GDS, Aura, Labs &amp; GraphAcademy</strong></td><td><a href="https://neo4j.com/docs/graph-data-science/current/">GDS</a> · <a href="https://neo4j.com/docs/aura/current/">Aura</a> · <a href="https://neo4j.com/labs/">Labs</a> · <a href="https://graphacademy.neo4j.com/">GraphAcademy</a></td><td>Algorithms, cloud operations, incubator AI labs, and free GraphRAG/Cypher certifications</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="sec-2-4">2.4 Deep Dive: Relate by Neo4j (<code>relatedb/relate</code>, <code>@relate/relate@1.2.0</code>)</h3>
+        <h4>Critical Disambiguation: Legacy <code>neo4j-devtools/relate</code> vs. New <code>relatedb/relate</code></h4>
+        <ol>
+          <li><strong>Legacy <code>neo4j-devtools/relate</code> (<a href="https://github.com/neo4j-devtools/relate"><code>github.com/neo4j-devtools/relate</code></a>):</strong> An older TypeScript/NestJS DBMS operational framework (<code>@relate/common</code>, <code>@relate/cli</code>, <code>@relate/web</code>) extracted from Neo4j Desktop to install Java/Neo4j Server instances and run Graph Apps via GraphQL/REST. It is <strong>not</strong> an embedded graph database and is functionally superseded by Neo4j Desktop 2.x and Workspace.</li>
+          <li><strong>New <code>relatedb/relate</code> ("Relate by Neo4j" — Embedded Graph Database for AI Agents):</strong> Announced at <strong>NODES 2026</strong> on <strong>November 11, 2026</strong> (<a href="https://neo4j.com/blog/meet-relate-by-neo4j-embedded-database-ai-agents/">Neo4j Blog — Meet Relate</a>, <a href="https://neo4j.com/blog/graph-database/announcing-the-relate-by-neo4j-hackathon-2026-build-ai-agents-on-an-embedded-graph-database/">Neo4j Hackathon Blog</a>), accompanied by the <strong>Relate by Neo4j Hackathon</strong> (Nov 11 – Dec 11, 2026; <a href="https://relate.devpost.com/">Relate Devpost</a>). Release <strong><code>v1.2.0</code></strong> (Nov 17, 2026) added <code>Relate.Net</code> (.NET 8+), &gt;12 Cypher parity fixes, index-backed aggregations, and 1.5x memory allocation steps (<a href="https://github.com/relatedb/relate/releases">GitHub Releases</a>). Direct inspection of <code>node_modules/@relate/relate/package.json</code> confirms TraceCase pins <strong><code>@relate/relate@1.2.0</code></strong> (Apache-2.0, repository <code>https://github.com/relatedb/relate</code>, <code>clients/javascript</code>).</li>
+        </ol>
+
+        <h4>Architecture, Persistence Modes &amp; Verified <code>@relate/relate@1.2.0</code> API</h4>
+        <ul>
+          <li><strong>Rust Core &amp; C ABI v2:</strong> Written in Rust as an in-process "SQLite for property graphs," exposing C ABI v2 (<code>relate_abi_version() === 2</code>) to Node.js via <code>koffi@^3.3.8</code> with prebuilt platform packages (<code>win32-x64</code>, <code>linux-x64</code>, <code>linux-arm64</code>, <code>darwin-x64</code>, <code>darwin-arm64</code>), alongside Browser WASM (<code>@relate/relate-wasm</code>), Python, Rust, Go, Java, Swift, C, and .NET SDKs (<code>node_modules/@relate/relate/package.json:29-35</code>, <code>index.js:76-96</code>).</li>
+          <li><strong>Store Modes &amp; WASM Constraint:</strong> Supports <code>Database.open(":memory:")</code>, persistent directory stores (<code>Database.open("./dir")</code> with fsync'd WAL + Parquet checkpoints), and portable single-file <code>.rl</code> bundles (<code>Database.open("./file.rl")</code>) (<code>index.d.ts:5-8</code>, <code>README.md:50-58</code>). Browser WASM (<code>@relate/relate-wasm</code>) uses browser OPFS and <strong>cannot open <code>.rl</code> files</strong> (<code>docs/RESOURCES.md</code>). Enforces a <strong>single-writer lease</strong> (<code>storage locked</code>, exit code 5) with unlimited concurrent <code>{ readOnly: true }</code> readers (<a href="https://relatedb.ai/docs/limitations/">Relate Limitations</a>).</li>
+          <li><strong>Verified Node.js API (<code>node_modules/@relate/relate/index.d.ts</code> &amp; <code>index.js</code>):</strong> Sync <code>conn.query(cypher, params)</code>, worker-thread <code>conn.queryAsync(cypher, params)</code>, and tagged-template auto-parameterization (<code>conn.query`...`</code> lowering interpolations to <code>$p0, $p1...</code>; <code>index.js:445-484</code>); lossless <code>Int64</code>, temporal/spatial classes, and <code>CypherVector</code> (<code>FLOAT16</code>/<code>BFLOAT16</code>/<code>FLOAT32</code>/<code>FLOAT</code>/<code>INTEGER*</code>, <code>index.d.ts:178-277</code>); <code>result.graph()</code> de-duplicated sets; <code>result.consume()</code> <code>ResultSummary</code> with 11 counters, <code>elapsedMs</code>, <code>notifications</code>, and <code>plan</code> (<code>relate.plan/v1</code> with <code>db_hits</code>, <code>memory_bytes</code>, <code>hops</code>, <code>neighbor_walks</code>, <code>node_reads</code>, <code>index.d.ts:110-149, 283-312</code>); and typed <code>RelateError</code> (<code>code</code>, <code>gqlStatus</code>, <code>stage</code>, <code>retryable</code>, <code>errors.js:34-47</code>).</li>
+          <li><strong>Agent Mode, <code>relate serve</code> &amp; Engine Limits:</strong> Emits compact <strong>TOON</strong> (Token-Oriented Object Notation) tables in coding-agent Agent Mode (<a href="https://neo4j.com/blog/meet-relate-by-neo4j-embedded-database-ai-agents/">Neo4j Blog</a>); exposes MCP (<code>relate serve --mcp stdio</code>), HTTP API v2, or Bolt (<code>relate serve --bolt 7687</code>) on <code>127.0.0.1</code> loopback with Basic Auth / tokens (no multi-user RBAC or TLS by default; <a href="https://relatedb.ai/docs/security/">Relate Security</a>). Holds entire graph in RAM (no clustering/sharding), omits <code>apoc.*</code>/<code>gds.*</code> and dynamic <code>USE &lt;db&gt;</code>, and caps variable-length traversals at <strong>500 hops</strong> by default (max 2000; <a href="https://relatedb.ai/docs/limitations/">Relate Limitations</a>, <a href="https://relatedb.ai/docs/differences-from-neo4j/">Relate Differences</a>).</li>
+        </ul>
+
+        <h3 id="sec-2-5">2.5 AI-Agent Tooling &amp; GraphRAG Ecosystem</h3>
+        <ul>
+          <li><strong>Composable GraphRAG (<code>neo4j-graphrag-python</code> &amp; <code>llm-graph-builder</code>):</strong> First-party retrievers (<code>VectorRetriever</code>, <code>VectorCypherRetriever</code>, <code>HybridRetriever</code>, <code>HybridCypherRetriever</code>, <code>Text2CypherRetriever</code>) and <code>SimpleKGPipeline</code> (<a href="https://github.com/neo4j/neo4j-graphrag-python">GitHub</a>), alongside schema-guided unstructured ingestion via <code>llm-graph-builder</code> (<a href="https://github.com/neo4j-labs/llm-graph-builder">GitHub</a>).</li>
+          <li><strong>Agent Memory &amp; Temporal Context:</strong> <strong>Neo4j Agent Memory</strong> (<code>neo4j-labs/agent-memory</code>) models short-term, semantic, and episodic <strong>reasoning traces</strong> in Python and TypeScript (<a href="https://github.com/neo4j-labs/agent-memory">GitHub</a>, <a href="https://neo4j.com/blog/modeling-agent%20memory/">Neo4j Blog</a>); <strong>Aura Agent</strong> (GA Feb 3, 2026) adds ontology-grounded cloud agents with 1-click MCP (<a href="https://neo4j.com/blog/neo4j-aura-agent-general-availability/">Neo4j Blog</a>); <strong>Graphiti / Zep</strong> implements bi-temporal context graphs on Neo4j (<a href="https://neo4j.com/blog/connected-intelligence-operationalizing-production-grade-graph-solutions-across-enterprise-networks/">Neo4j Blog</a>), alongside LangGraph, CrewAI, PydanticAI, and AWS Strands Agents.</li>
+          <li><strong>MCP &amp; 5-Layer Text2Cypher Safety:</strong> Official MCP servers (<a href="https://github.com/neo4j-contrib/mcp-neo4j"><code>mcp-neo4j</code></a>, <a href="https://github.com/neo4j/mcp"><code>neo4j/mcp</code></a>) and <code>relate serve --mcp stdio</code> pair with Neo4j's 5-layer defense: (1) runtime schema introspection (<code>db.schema.nodeTypeProperties()</code>), (2) schema pruning, (3) pre-flight <code>EXPLAIN</code> validation, (4) read-only credentials / <code>--read-only</code> mode, and (5) <strong>allowlisted, parameterized query templates</strong> in high-assurance workflows (<a href="https://relatedb.ai/docs/turn-questions-into-cypher-with-an-llm/">Relate Text-to-Cypher</a>, <a href="https://community.neo4j.com/t/llm-python-chatbots-using-read-only-connections-to-db-for-text-to-cypher-tool/78418">Neo4j Community Read-Only Thread</a>).</li>
+        </ul>
+
+        <h3 id="sec-2-6">2.6 Current Strategic Initiatives (2024–2026)</h3>
+        <ol>
+          <li><strong>ISO GQL (<code>ISO/IEC 39075</code>) &amp; Cypher 25:</strong> Industry graph standardization alongside <code>YYYY.MM</code> calendar versioning (<a href="https://neo4j.com/blog/iso-gql-database-language/">Neo4j Blog — ISO GQL</a>).</li>
+          <li><strong>Hyper-Scale &amp; Zero-ETL Cloud Lakehouse Integration:</strong> <strong>Infinigraph</strong> (100TB+ property-sharded ACID), <strong>Aura Graph Analytics</strong> (May 7, 2025), and <strong>Virtual Graph</strong> (GA Nov 16, 2026) enabling zero-copy Cypher-to-SQL federation across <strong>Snowflake</strong>, <strong>Databricks</strong>, <strong>Google BigQuery</strong>, and <strong>Microsoft Fabric / OneLake</strong> (<a href="https://neo4j.com/press-releases/neo4j-aura-graph-analytics-launch/">Aura Analytics PR</a>, <a href="https://neo4j.com/blog/neo4j-virtual-graph-generally-available/">Virtual Graph Blog</a>, <a href="https://neo4j.com/blog/neo4j-identity-resolution-snowflake-ai-data-cloud/">Snowflake Blog</a>, <a href="https://neo4j.com/blog/microsoft-fabric-strategy-neo4j-graph-intelligence/">Fabric Blog</a>).</li>
+          <li><strong>Hyperscaler &amp; Model Alliances:</strong> Co-engineered integrations with <strong>AWS</strong> (Bedrock, Strands Agents), <strong>Microsoft</strong> (Fabric, Azure OpenAI, Agent Framework), <strong>Google Cloud</strong> (Vertex AI, BigQuery), <strong>OpenAI</strong>, and <strong>Anthropic</strong> (MCP) (<a href="https://neo4j.com/press-releases/neo4j-microsoft-genai-data-solutions/">Microsoft PR</a>, <a href="https://neo4j.com/blog/a-knowledge-layer-for-your-agentic-systems-on-google-cloud/">Google Cloud Blog</a>, <a href="https://neo4j.com/blog/improve-genai-challenges-on-aws-with-graph-technology/">AWS Blog</a>).</li>
+          <li><strong>Embedded Agentic Push &amp; Developer Education:</strong> <strong>NODES 2025</strong> (Nov 6, 2025) and <strong>NODES 2026</strong> (Nov 11–12, 2026) centered on AI Engineering, GraphRAG, and Agent Memory, launching <strong>Relate by Neo4j</strong> and the <strong>Relate Hackathon</strong> (Nov 11–Dec 11, 2026) (<a href="https://neo4j.com/nodes/2025/">NODES 2025</a>, <a href="https://neo4j.com/nodes/2026/">NODES 2026</a>, <a href="https://relate.devpost.com/">Relate Devpost</a>), backed by free certifications on <a href="https://graphacademy.neo4j.com/">GraphAcademy</a>.</li>
+        </ol>
+
+        <h3 id="sec-2-7">2.7 Community Conversations &amp; Ecosystem Signals</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Theme</th>
+                <th>Community Signal (Praise &amp; Pain Points)</th>
+                <th>Verified Sources</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Text2Cypher Hallucinations &amp; Security</strong></td><td>Developers report LLMs invent non-existent labels/edges, invert directions, fail on multi-hop aggregations, and bloat prompts. Mitigations: schema pruning, read-only DB roles, <code>EXPLAIN</code> loops, CoT/GRPO fine-tuning, or replacing raw Text2Cypher with allowlisted templates.</td><td><a href="https://www.reddit.com/r/Neo4j/comments/1ivd2e3/structured_reasoning_boosts_text2cypher_accuracy/">r/Neo4j CoT/GRPO</a>; <a href="https://www.reddit.com/r/Neo4j/comments/1cufr1i/new_finetuned_text2cypher_model_based_on_llama3/">r/Neo4j Llama3</a>; <a href="https://community.neo4j.com/t/llm-python-chatbots-using-read-only-connections-to-db-for-text-to-cypher-tool/78418">Community Read-Only</a></td></tr>
+              <tr><td><strong>GraphRAG Entity Resolution, Provenance &amp; Dual-Store Tax</strong></td><td>Praise for multi-hop explainability over flat vector chunks; pain points around noisy schemaless extraction ("Acme Corp" vs "Acme Inc."), necessitating Pydantic/ontology schemas, <code>:SAME_AS</code> resolution, explicit provenance nodes, and eliminating separate vector DB sync ("dual-store tax").</td><td><a href="https://www.reddit.com/r/Neo4j/comments/1i0428u/graphrag_defining_the_schemasor_not/">r/Neo4j Schema or Not</a>; <a href="https://community.neo4j.com/c/graphrag/43">Community GraphRAG</a></td></tr>
+              <tr><td><strong>JVM Footprint vs. Embedded Engines</strong></td><td>Local-first and Python/Rust developers criticize Neo4j Server's heavy JVM footprint for agent sandboxes, turning to embedded engines like <strong>Kùzu</strong> (acquired by Apple and archived late 2025, spawning <strong>LadybugDB</strong>), FalkorDB, and HelixDB. <strong>Relate</strong> directly targets this demand.</td><td><a href="https://www.reddit.com/r/Neo4j/comments/1kpeoae/relate_by_neo4j_is_live_opensource_embedded/">r/Neo4j Relate Launch</a>; <a href="https://news.ycombinator.com/">Hacker News</a></td></tr>
+              <tr><td><strong>Licensing &amp; Pricing Friction</strong></td><td>Persistent complaints over <strong>Community Edition's GPLv3</strong> license and missing RBAC/clustering, opaque sales-gated <strong>Enterprise</strong> pricing ($20k–$200k+/yr), and <strong>AuraDB</strong> RAM-based hourly billing (~$65–$146+/GB/mo) plus Aura Free's 200K-node cap and 72h auto-pause.</td><td><a href="https://news.ycombinator.com/item?id=2462372">HN GPLv3</a>; <a href="https://news.ycombinator.com/item?id=14436582">HN Enterprise</a>; <a href="https://community.neo4j.com/t/pricing-details-on-using-enterprise-edition/80862">Community Enterprise</a>; <a href="https://community.neo4j.com/t/how-exactly-neo4j-aura-price-is-formed/48710">Community Aura</a></td></tr>
+              <tr><td><strong>Cypher Learning Curve</strong></td><td>SQL developers transitioning to graphs cite an initial learning curve around directed pattern matching and avoiding Cartesian products, while praising Cypher's expressiveness on connected queries.</td><td><a href="https://www.reddit.com/r/Neo4j/comments/1ldlkg8/sql_dev_tries_graph_database_for_the_first_time/">r/Neo4j SQL Dev Thread</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION 3: TRACECASE ALIGNMENT (R2) -->
+      <section class="section-card" id="sec-r2" aria-labelledby="h-r2">
+        <h2 id="h-r2">3. TraceCase Inspection, Mutual Value &amp; Alignment Evaluation (R2)</h2>
+
+        <h3 id="sec-3-1">3.1 Verified TraceCase Architecture &amp; Implemented <code>v0.1</code> vs. Planned Boundary</h3>
+        <p>
+          Read-only inspection of <code>c:\Users\Shind\OneDrive\Desktop\Neo4j</code> (with <code>npm run typecheck</code> and <code>npm run lint</code> both exiting <code>0</code>, and <code>git status</code> clean at commit <code>39c2433</code>) establishes the exact <code>v0.1</code> architecture across four npm workspaces (<code>package.json:1-32</code>):
+        </p>
+
+        <div class="diagram-box">
+          <svg viewBox="0 0 880 300" role="img" aria-labelledby="diag2-title diag2-desc">
+            <title id="diag2-title">TraceCase v0.1 Verified Architecture and Defect Hotspots</title>
+            <desc id="diag2-desc">Architecture diagram of TraceCase monorepo showing React/Vite UI, Fastify v5 local API, @tracecase/graph RelateStore with koffi close workaround, @relate/relate@1.2.0 directory store, and highlighted P0/P1 hotspots.</desc>
+            <rect x="10" y="10" width="860" height="280" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+            <text x="26" y="36" font-size="14" font-weight="700" fill="#0f172a">TraceCase v0.1 Verified Architecture, Relate Boundaries &amp; Audit Hotspots</text>
+
+            <!-- Web UI -->
+            <rect x="26" y="54" width="240" height="156" rx="8" fill="#ffffff" stroke="#0284c7" stroke-width="1.5" />
+            <text x="38" y="76" font-size="12" font-weight="700" fill="#0c4a6e">@tracecase/web (127.0.0.1:5173)</text>
+            <text x="38" y="96" font-size="11" fill="#475569">App.tsx (7 tabs) · LandingPage.tsx</text>
+            <text x="38" y="114" font-size="11" fill="#475569">RelateGraph.tsx (SVG) · Cypher Inspector</text>
+            <text x="38" y="132" font-size="11" fill="#475569">executiveReport.ts (HTML/Print)</text>
+            <rect x="38" y="144" width="216" height="54" rx="6" fill="#fef2f2" stroke="#fca5a5" />
+            <text x="46" y="161" font-size="10.5" font-weight="700" fill="#991b1b">Hotspots: index.css:6 Google Fonts</text>
+            <text x="46" y="176" font-size="10.5" fill="#991b1b">executiveReport.ts:260 $120k hardcode</text>
+            <text x="46" y="191" font-size="10.5" fill="#991b1b">0 automated frontend tests</text>
+
+            <!-- Arrow Web -> API -->
+            <line x1="266" y1="132" x2="302" y2="132" stroke="#334155" stroke-width="1.8" />
+            <polygon points="302,127 312,132 302,137" fill="#334155" />
+            <text x="288" y="122" text-anchor="middle" font-size="10" fill="#334155">CORS</text>
+
+            <!-- Local API -->
+            <rect x="312" y="54" width="262" height="156" rx="8" fill="#ffffff" stroke="#125580" stroke-width="1.5" />
+            <text x="324" y="76" font-size="12" font-weight="700" fill="#0c4a6e">@tracecase/local-api (127.0.0.1:4000)</text>
+            <text x="324" y="96" font-size="11" fill="#475569">server.ts (18 /api/v1 routes · 423 lock)</text>
+            <text x="324" y="114" font-size="11" fill="#475569">case-manager.ts (findings/audit JSONL)</text>
+            <text x="324" y="132" font-size="11" fill="#475569">importer.ts · ai-adapter.ts (/ai-synthesis)</text>
+            <rect x="324" y="144" width="238" height="54" rx="6" fill="#fffbeb" stroke="#fcd34d" />
+            <text x="332" y="161" font-size="10.5" font-weight="700" fill="#92400e">Hotspots: verifyDigest('file-demo-001')</text>
+            <text x="332" y="176" font-size="10.5" fill="#92400e">importer: SourceRecord/Complaint only</text>
+            <text x="332" y="191" font-size="10.5" fill="#92400e">ai-synthesis unverified body envelope</text>
+
+            <!-- Arrow API -> Graph -->
+            <line x1="574" y1="132" x2="610" y2="132" stroke="#334155" stroke-width="1.8" />
+            <polygon points="610,127 620,132 610,137" fill="#334155" />
+            <text x="596" y="122" text-anchor="middle" font-size="10" fill="#334155">C ABI</text>
+
+            <!-- Graph & Relate -->
+            <rect x="620" y="54" width="234" height="156" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+            <text x="632" y="76" font-size="12" font-weight="700" fill="#065f46">@tracecase/graph + Relate 1.2.0</text>
+            <text x="632" y="96" font-size="11" fill="#065f46">relate-store.ts (koffi close workaround)</text>
+            <text x="632" y="114" font-size="11" fill="#065f46">schema.ts (7 UNIQUE constraints)</text>
+            <text x="632" y="132" font-size="11" fill="#065f46">queries.ts (5 allowlisted intents)</text>
+            <rect x="632" y="144" width="210" height="54" rx="6" fill="#ffffff" stroke="#6ee7b7" />
+            <text x="640" y="161" font-size="10.5" font-weight="700" fill="#065f46">Untapped Relate 1.2.0 Value:</text>
+            <text x="640" y="176" font-size="10.5" fill="#047857">CypherVector + SEARCH · .rl bundles</text>
+            <text x="640" y="191" font-size="10.5" fill="#047857">EXPLAIN/PROFILE plan · UNWIND</text>
+
+            <!-- Bottom Disk Bar -->
+            <rect x="26" y="226" width="828" height="48" rx="8" fill="#f1f5f9" stroke="#94a3b8" />
+            <text x="42" y="247" font-size="11.5" font-weight="700" fill="#0f172a">Local Persistent Storage (&lt;dataDir&gt;/cases/&lt;caseId&gt;/ · data/cases/case-alpha-seed/)</text>
+            <text x="42" y="264" font-size="11" fill="#475569">graph/ (Relate WAL + Parquet shards + schema.cypher) · sources/ (raw bytes) · manifest.json (SHA-256) · findings.jsonl · audit.jsonl (5 MB rotation)</text>
+          </svg>
+          <p class="diagram-caption">Figure 2: TraceCase v0.1 component boundaries, on-disk persistence layout, verified hotspots, and untapped <code>@relate/relate@1.2.0</code> capabilities.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Component</th>
+                <th>Verified Implementation Evidence (Exact File &amp; Line Numbers)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Relate Adapter &amp; Handle Lifecycle</strong></td><td><code>packages/graph/src/relate-store.ts:1-253</code> wraps <code>Database.open(storePath, { readOnly })</code> and <code>db.connect('neo4j')</code> (<code>108-128</code>), maps <code>RelateError</code> (<code>121-125</code>), exposes <code>query</code>, <code>queryAsync</code>, <code>transformResult</code> (<code>result.graph()</code>, <code>elapsedMs</code>, counters, <code>158-193</code>), transactions, <code>checkpoint()</code>, and <strong>direct <code>koffi</code> FFI calls</strong> (<code>relate_database_close</code>, <code>relate_disconnect</code> at <code>23-61, 226-250</code>) to deterministically release locks.</td></tr>
+              <tr><td><strong>Graph Schema &amp; Seed Data</strong></td><td><code>packages/graph/src/schema.ts:3-13</code> defines <code>CURRENT_SCHEMA_VERSION = 1</code> and <strong>7 uniqueness constraints</strong> (<code>Case.caseId</code>, <code>Customer.customerId</code>, <code>SourceFile.sourceFileId</code>, <code>SourceRecord.recordId</code>, <code>Complaint.complaintId</code>, <code>ProductIssue.issueId</code>, <code>ChurnEvent.churnEventId</code>), verified in <code>data/cases/case-alpha-seed/graph/.relate/schema/schema.cypher:1-7</code> (<code>9</code> nodes, <code>13</code> relationships). <code>packages/graph/src/demo-seed.ts:48-251</code> idempotently seeds synthetic <code>Northstar Labs</code> (<code>crm:acct-104</code>).</td></tr>
+              <tr><td><strong>Allowlisted Cypher Queries</strong></td><td><code>packages/graph/src/queries.ts:19-195, 207-365</code> enforces <strong>5 <code>ALLOWLISTED_INTENTS</code></strong> (<code>documented_issues_before_churn</code>, <code>unresolved_complaint_timeline</code>, <code>repeated_linked_issues</code>, <code>release_linked_issues</code>, <code>support_resolution_timeline</code>) using keyword scoring (<code>matchQuestionIntent</code>) and <code>$customerId</code>-only Cypher parameterization (<code>limit = 50</code>), emitting <code>EvidenceEnvelope</code>s with <code>records</code>, <code>paths</code>, <code>claims</code>, and non-causality/SHA-256 <code>limitations</code> (<code>358-362</code>).</td></tr>
+              <tr><td><strong>Local Fastify v5 API &amp; Persistence</strong></td><td><code>apps/local-api/src/index.ts:3-4</code> binds <code>127.0.0.1:4000</code>. <code>apps/local-api/src/server.ts:45-83, 87-681</code> enforces <code>10 MB</code> <code>bodyLimit</code>, strict CORS (<code>localhost</code>/<code>127.0.0.1</code> ports <code>5173</code>/<code>4000</code>), <code>423 STORE_LOCKED</code> mapping (<code>142-157</code>), and <strong>18 <code>/api/v1</code> routes</strong> including <code>POST /ai-synthesis</code> (<code>505-564</code>). <code>apps/local-api/src/case-manager.ts:99-126, 425-566</code> persists <code>findings.jsonl</code>, 5 MB rotating <code>audit.jsonl</code>, directory-copy <code>createBackup</code>, and recovery-preserving <code>restoreBackup</code>.</td></tr>
+              <tr><td><strong>SHA-256 Provenance &amp; Import</strong></td><td><code>apps/local-api/src/importer.ts:100-379</code> enforces <code>10 MB</code> limit, computes SHA-256, checks duplicates against <code>manifest.json</code>, stages 10-min <code>fileToken</code>s, retains raw bytes in <code>sources/&lt;sourceFileId&gt;_&lt;safeFilename&gt;</code>, commits transactionally (<code>begin</code>/<code>commit</code> + <code>checkpoint</code>), and exposes <code>verifyDigest</code> (<code>339-379</code>).</td></tr>
+              <tr><td><strong>Grounded AI Synthesis (<code>AiAdapter</code>)</strong></td><td><code>apps/local-api/src/ai-adapter.ts:15-142</code> is disabled by default (<code>AI_ADAPTER_ENABLED</code>), enforces <code>MAX_QUESTION_LENGTH = 1000</code>, filters 14 normalized <code>INJECTION_PATTERNS</code> on <code>envelope.question</code>, verifies <code>claim.evidenceRecordIds</code> against <code>envelope.records</code>, and synthesizes a deterministic local template response (zero external LLM calls). Wired to <code>POST /api/v1/cases/:caseId/ai-synthesis</code> (<code>userOptIn: true</code> required) and UI card (<code>apps/web/src/App.tsx:1419-1483</code>).</td></tr>
+              <tr><td><strong>React/Vite UI &amp; HTML Report</strong></td><td><code>apps/web/src/App.tsx:1-2554</code> implements a Landing Page (<code>LandingPage.tsx</code>) + 7-tab workspace, offline demo mode (<code>sha256: null</code>), SVG <code>RelateGraph.tsx</code> (<code>75%–160%</code> zoom), Live Cypher Query Inspector (<code>1639-1724</code>), JSON export, and printable HTML briefing (<code>apps/web/src/utils/executiveReport.ts:12-318</code> with <code>escapeHtml</code> XSS protection).</td></tr>
+              <tr><td><strong>Automated Tests</strong></td><td><code>16</code> passing backend tests (<code>6</code> in <code>packages/graph/test/relate-spike.test.ts</code>, <code>6</code> in <code>relate-schema-demo.test.ts</code>, <code>2</code> in <code>apps/local-api/test/server.test.ts</code>, <code>2</code> in <code>ai-adapter.test.ts</code>) and <strong><code>0</code> <code>@tracecase/web</code> frontend tests</strong> (<code>apps/web/package.json:6-11</code>).</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="two-col">
+          <div class="panel">
+            <h4>Implemented in <code>v0.1</code> (Verified in Code)</h4>
+            <ul>
+              <li>Per-case <code>@relate/relate@1.2.0</code> directory stores (<code>koffi</code> lock release, <code>423 STORE_LOCKED</code>), directory-copy backup/restore.</li>
+              <li>CSV/JSON preview &amp; transactional commit (<code>&lt;= 10 MB</code>), duplicate SHA-256 warnings, retained-byte <code>verify-digest</code>.</li>
+              <li>5 allowlisted <code>$customerId</code>-bound intents; Live Cypher Inspector (<code>executionMs</code>); Northstar Labs demo + synthetic fixtures.</li>
+              <li><code>proposed</code>/<code>accepted</code>/<code>edited</code> (<code>userNotes</code>)/<code>rejected</code> disposition persistence; JSON export &amp; printable HTML Executive Report.</li>
+              <li>Deterministic local <code>AiAdapter</code> wired to <code>POST /api/v1/cases/:caseId/ai-synthesis</code> (<code>userOptIn: true</code>) &amp; UI card.</li>
+              <li>Loopback-only (<code>127.0.0.1</code>) personal-use baseline &amp; documented pilot gates.</li>
+            </ul>
+          </div>
+          <div class="panel">
+            <h4>Planned / Deferred (Not Implemented in <code>v0.1</code>)</h4>
+            <ul>
+              <li>Portable single-file <code>.rl</code> export/import (<code>relate clone</code> or direct Node <code>.rl</code> export/open).</li>
+              <li>Interactive CSV/JSON column-mapping UI; Jira/Zendesk/Linear/CRM connectors; entity-merge review UI.</li>
+              <li>Cross-account <code>repeated_linked_issues</code> aggregation; contradictory-evidence demo fixture.</li>
+              <li>Inline summary rewriting on <code>edited</code>; interactive export redaction preview UI.</li>
+              <li>External or local LLM provider calls inside <code>AiAdapter</code>; self-hosted fonts (<code>index.css:6</code> still loads Google Fonts).</li>
+              <li>Multi-user auth/RBAC, tenant isolation, dedicated CSRF tokens, encryption at rest/backups, <code>@tracecase/web</code> E2E tests, schema migrations <code>&gt; v1</code>.</li>
+            </ul>
+          </div>
+        </div>
+
+        <h3 id="sec-3-2">3.2 How TraceCase Helps Neo4j</h3>
+        <ol>
+          <li><strong>Flagship <code>@relate/relate@1.2.0</code> Domain-Vertical Reference Application:</strong> Launched alongside Neo4j's NODES 2026 Relate announcement, TraceCase demonstrates a full-stack TypeScript monorepo (<code>@relate/relate@1.2.0</code> + Fastify v5 + React 18) shipping an immediately inspectable WAL/Parquet case store (<code>data/cases/case-alpha-seed/</code>) with zero Docker or JVM setup—reinforcing Neo4j's pitch to local-first AI developers.</li>
+          <li><strong>Concrete C ABI / JS SDK Feedback Loop:</strong> While building <code>RelateStore</code>, TraceCase uncovered a genuine gap in <code>@relate/relate@1.2.0</code>: <code>index.js:402-435, 541-668</code> loads <code>relate_database_close</code> and <code>relate_disconnect</code> (<code>index.js:105, 115</code>) but omits <code>.close()</code> and <code>.disconnect()</code> methods on the JS <code>Database</code> and <code>Connection</code> classes. TraceCase's <code>koffi</code> workaround (<code>packages/graph/src/relate-store.ts:23-61, 226-250</code>) provides Neo4j's <code>relatedb/relate</code> maintainers a clean reproduction and API fix target.</li>
+          <li><strong>Reference Architecture for High-Assurance, Non-Text2Cypher GraphRAG:</strong> Addressing the #1 recurring community complaint (LLM Text2Cypher hallucination and write/injection risk), TraceCase implements Neo4j's own high-assurance template pattern (<a href="https://relatedb.ai/docs/turn-questions-into-cypher-with-an-llm/">Relate Text-to-Cypher</a>): normalized keyword intent classification mapped to <strong>5 audited, <code>$customerId</code>-parameterized Cypher templates</strong>, explicit <code>limitations[]</code> blocking causal overreach, and deterministic citation verification.</li>
+          <li><strong>Enterprise GraphRAG Vertical with Byte-Level Provenance:</strong> TraceCase showcases connected-context investigation (<code>Customer -&gt; Complaint -&gt; SourceRecord -&gt; ProductIssue &lt;- ChurnEvent</code>) paired with retained-byte SHA-256 verification and human review dispositions—directly answering the community's demand for explicit provenance in GraphRAG pipelines.</li>
+        </ol>
+
+        <h3 id="sec-3-3">3.3 How Neo4j Strengthens TraceCase</h3>
+        <ol>
+          <li><strong>Untapped <code>@relate/relate@1.2.0</code> Capabilities Already Installed in <code>node_modules/@relate/relate</code>:</strong>
+            <ul>
+              <li><strong>Native <code>CypherVector</code> + Cypher 25 <code>SEARCH</code> (<code>index.d.ts:267-277</code>):</strong> Eliminates keyword brittleness in <code>queries.ts:207-238</code> via embedded hybrid semantic + graph retrieval with zero external vector DB ("dual-store tax").</li>
+              <li><strong>Direct Single-File <code>.rl</code> Case Bundles (<code>index.d.ts:5-8</code>):</strong> Node.js already supports <code>Database.open('./case.rl')</code> for portable case sharing (while respecting the browser WASM OPFS limitation).</li>
+              <li><strong><code>EXPLAIN</code>/<code>PROFILE</code> (<code>relate.plan/v1</code>, <code>index.d.ts:110-149</code>):</strong> Surfacing <code>parseMs</code>, <code>planMs</code>, <code>executeMs</code>, <code>db_hits</code>, <code>hops</code>, <code>neighbor_walks</code>, <code>memory_bytes</code>, and <code>notifications</code> inside the Live Cypher Inspector.</li>
+              <li><strong>Tagged-Template Parameterization &amp; <code>UNWIND</code> Batching (<code>index.js:445-484</code>):</strong> Cutting per-row FFI round-trips in <code>importer.ts:244-285</code> and enforcing parameter-safe Cypher construction.</li>
+              <li><strong><code>relate serve --mcp stdio</code> &amp; Agent Mode TOON:</strong> Interoperating natively with local AI coding agents (Claude Code, Cursor) under <code>--read-only</code> or allowlisted wrappers.</li>
+            </ul>
+          </li>
+          <li><strong>Neo4j Ecosystem Patterns Solving TraceCase's Core Bottlenecks:</strong> Schema-constrained entity extraction (<code>neo4j-graphrag</code> / <code>SimpleKGPipeline</code> / PydanticAI) solves <code>importer.ts</code>'s node-creation blind spot; <strong>Graphiti / Zep</strong> and <code>neo4j-labs/agent-memory</code> add bi-temporal validity and episodic reasoning traces; and <code>relate serve --bolt</code> + <code>neo4j-driver</code> v6.x provide a clean scale-up path to Neo4j Server / AuraDB without rewriting Cypher queries.</li>
+        </ol>
+
+        <h3 id="sec-3-4">3.4 Alignment Gaps, Verified Bugs &amp; Technical Risks</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Severity</th>
+                <th>Finding &amp; Verified File/Line Evidence</th>
+                <th>Technical / Strategic Impact</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>High (Bug)</strong></td><td><strong><code>verifyDigest('file-demo-001')</code> fails in live API (<code>importer.ts:368</code> vs <code>case-manager.ts:385</code>):</strong> <code>seedDemo</code> writes <code>sources/file-demo-001</code> (no underscore), while <code>verifyDigest</code> searches <code>files.find((f) =&gt; f.startsWith(`${sourceFileId}_`))</code>.</td><td>Clicking <strong>"Verify Demo Source File (<code>file-demo-001</code>)"</strong> (<code>App.tsx:2059</code>) fails with <code>Retained source file for "file-demo-001" not found on disk.</code></td></tr>
+              <tr><td><strong>High (Truthfulness)</strong></td><td><strong>Hardcoded <code>$120,000</code> ARR (<code>executiveReport.ts:260</code> &amp; <code>App.tsx:1187</code>):</strong> Every exported Executive HTML report prints <code>$120,000 ARR Impact Scoped</code> regardless of case data.</td><td>Violates <code>AGENTS.md</code> evidence-groundedness when investigating any newly created or imported case.</td></tr>
+              <tr><td><strong>High (Functional)</strong></td><td><strong>3 of 5 query intents unreachable on new imports (<code>importer.ts:244-285</code> vs <code>queries.ts:35-159</code>):</strong> <code>Importer.commit</code> only creates <code>SourceRecord</code> and optional <code>Complaint</code> nodes—never <code>ProductIssue</code>, <code>TRACKED_AS</code>, <code>Release</code>, <code>SupportInteraction</code>, or <code>ChurnEvent</code>.</td><td>Newly imported CSV/JSON datasets return <code>0</code> rows for <code>documented_issues_before_churn</code>, <code>repeated_linked_issues</code>, and <code>release_linked_issues</code> unless manually linked to demo nodes.</td></tr>
+              <tr><td><strong>High (Doc Drift)</strong></td><td><strong>Docs contradict commits <code>691afe5</code> &amp; <code>39c2433</code>:</strong> <code>docs/PRODUCT_REQUIREMENTS.md:90-98</code>, <code>ARCHITECTURE.md:15,51,128,229</code>, <code>SECURITY_PRIVACY.md:19,38,63</code>, <code>IMPLEMENTATION_PLAN.md:98,104-109</code>, and <code>README.md:180</code> still say <code>AiAdapter</code> is library-only and/or HTML export is deferred; <code>README.md:13,43</code> retains <code>YOUR_VIDEO_ID</code>; <code>README.md:244</code> says "17 routes" instead of 18; <code>DEVPOST_SUBMISSION.md:61-69</code> shows <code>WHERE comp.observedAt &lt;= churn.occurredAt</code> absent in <code>queries.ts:35-58</code>.</td><td>Misleads developers, reviewers, and security auditors about actual API attack surface and query semantics.</td></tr>
+              <tr><td><strong>Medium (Security)</strong></td><td><strong><code>AiAdapter</code> body-envelope &amp; indirect injection blind spots (<code>server.ts:535-555</code>, <code>ai-adapter.ts:94-126</code>):</strong> <code>POST /ai-synthesis</code> accepts an arbitrary <code>envelope</code> from the POST body without verifying it against <code>findings.jsonl</code>/Relate; <code>INJECTION_PATTERNS</code> inspects <code>envelope.question</code> only (not <code>records[].text</code>); audit logs record <code>'ask_question'</code> instead of <code>'ai_synthesis'</code>.</td><td>Risk of forged synthesis responses on <code>POST /ai-synthesis</code> and indirect prompt injection if an LLM provider is later wired into <code>AiAdapter</code>.</td></tr>
+              <tr><td><strong>Medium (Privacy/UX)</strong></td><td><strong>Google Fonts external request (<code>apps/web/src/index.css:6</code>) &amp; UI state gaps:</strong> <code>@import url('https://fonts.googleapis.com/...')</code> triggers outbound requests in online browsers. <code>backups</code> state is session-only (<code>App.tsx:238</code>), <code>CaseDetail</code> omits <code>sources[]</code>, customer dropdown is static (<code>App.tsx:1257</code>), and <code>RelateGraph.tsx:80-83</code> forces a <code>Churn Event</code> node without a <code>ChurnEvent</code> record and silently caps at 3 complaints / 2 issues.</td><td>Weakens strict local-only claims in online browsers and limits operational usability on non-demo cases.</td></tr>
+              <tr><td><strong>Medium (Reliability)</strong></td><td><strong>Edge-case &amp; backup gaps:</strong> <code>schema.ts:26-28</code> silently swallows unexpected constraint errors; <code>importer.ts:33</code> splits CSV on <code>\r?\n</code> before quote tracking; <code>CaseManager.listCases()</code> (<code>case-manager.ts:152</code>) eagerly opens every case store and hardcodes <code>recordCount: 0</code>; <code>createBackup</code> (<code>case-manager.ts:485-486</code>) omits <code>sources/</code>, <code>findings.jsonl</code>, and <code>audit.jsonl</code>; <code>server.test.ts:214</code> writes to <code>apps/local-api/data/</code>; <code>@tracecase/web</code> has <code>0</code> automated tests (<code>apps/web/package.json:6-11</code>).</td><td>Data-loss risk on backup/restore (missing retained sources &amp; findings), lock contention across cases, and unverified UI regressions.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION 4: CONFLICTING / MISSING EVIDENCE -->
+      <section class="section-card" id="sec-caveats" aria-labelledby="h-caveats">
+        <h2 id="h-caveats">4. Conflicting / Missing Evidence &amp; Methodology Caveats</h2>
+        <p>To preserve complete analytical transparency, all gaps, discrepancies, and verification limits observed during both <strong>R1</strong> and <strong>R2</strong> are explicitly documented:</p>
+        <ol>
+          <li><strong><code>relatedb.ai/docs/</code> URL Structure Variance (Minor/Medium):</strong> TraceCase's <code>docs/RESOURCES.md</code> (checked 2026-11-25) records nested paths (<code>/docs/reference/limitations/</code>, <code>/docs/reference/cypher/differences-from-neo4j/</code>, <code>/docs/reference/security/</code>, <code>/docs/guides/agents/keep-relate-safe/</code>, <code>/docs/guides/agents/text-to-cypher/</code>), whereas 2026-11-26 search results surfaced both nested paths and flatter paths (<code>/docs/limitations/</code>, <code>/docs/differences-from-neo4j/</code>, <code>/docs/security/</code>, <code>/docs/security-and-trust/</code>, <code>/docs/turn-questions-into-cypher-with-an-llm/</code>). Direct HTTP redirect resolution was not executed from the sandbox.</li>
+          <li><strong>Relate Hackathon Blog Path &amp; NODES 2026 Date Span (Minor):</strong> <code>docs/RESOURCES.md</code> includes <code>/blog/graph-database/announcing-the-relate-by-neo4j-hackathon-2026-...</code> while one search snippet omitted <code>/graph-database/</code>. NODES 2026 spans <strong>November 11–12, 2026</strong> across global timezones (matching the Nov 11 announcement and 24-hour virtual schedule).</li>
+          <li><strong><code>neo4j-devtools/relate</code> vs. <code>relatedb/relate</code> Name Collision (Resolved):</strong> Generic searches conflate the legacy TypeScript/NestJS DBMS manager (<code>neo4j-devtools/relate</code>) with the 2026 Rust embedded engine (<code>relatedb/relate</code>). Direct inspection of <code>node_modules/@relate/relate/package.json</code> confirmed TraceCase uses <code>relatedb/relate</code> (<code>@relate/relate@1.2.0</code>, Apache-2.0, C ABI v2).</li>
+          <li><strong>MCP Repository Consolidation (<code>neo4j-contrib/mcp-neo4j</code> vs. <code>neo4j/mcp</code>) (Unverified):</strong> Search surfaced both <a href="https://github.com/neo4j-contrib/mcp-neo4j"><code>neo4j-contrib/mcp-neo4j</code></a> and <a href="https://github.com/neo4j/mcp"><code>neo4j/mcp</code></a>; their exact deprecation or consolidation status was not verified directly.</li>
+          <li><strong>No Verified Neo4j Financial / ARR Figures Post-November 2024 (Missing):</strong> The most recent verified public ARR disclosure is <strong>$200M+ ARR</strong> announced on November 19, 2024 (<a href="https://www.prnewswire.com/news-releases/neo4j-surpasses-200m-in-revenue-accelerates-leadership-in-genai-driven-graph-technology-302310118.html">PRNewswire</a>). No 2025/2026 ARR, profitability, or IPO figures were available in consulted sources.</li>
+          <li><strong>Reddit Thread <code>1kpeoae</code> Timestamp vs. November 2026 Launch (Unresolved):</strong> Web search returned <a href="https://www.reddit.com/r/Neo4j/comments/1kpeoae/relate_by_neo4j_is_live_opensource_embedded/"><code>r/Neo4j/comments/1kpeoae</code></a> alongside November 2026 launch sources; the exact Reddit post creation timestamp was not directly fetched.</li>
+          <li><strong><code>search_web</code> Grounding Redirects &amp; Live HTTP Probes:</strong> <code>search_web</code> returns Google grounding redirect URLs (<code>vertexaisearch.cloud.google.com/grounding-api-redirect/...</code>); canonical URLs were extracted from search snippets, <code>docs/RESOURCES.md</code>, and <code>node_modules/@relate/relate/</code>, without executing un-sandboxed HTTP status probes.</li>
+          <li><strong><code>npm test</code> Intentionally Not Executed in TraceCase Workspace:</strong> Per <code>docs/QUALITY_ASSURANCE.md:41</code>, <code>apps/local-api/test/server.test.ts:214</code> calls <code>createServer()</code> without an isolated temporary <code>dataDir</code>, writing to <code>apps/local-api/data/</code>. To preserve a strictly clean workspace, all 4 test files (<code>16</code> tests) were audited by full source inspection, while read-only <code>npm run typecheck</code>, <code>npm run lint</code>, and <code>git status</code> were executed directly and passed cleanly.</li>
+        </ol>
+      </section>
+
+      <!-- SECTION 5: RECOMMENDATIONS (R3) -->
+      <section class="section-card" id="sec-r3" aria-labelledby="h-r3">
+        <h2 id="h-r3">5. Prioritized, Actionable Improvement Recommendations (<code>P0</code>–<code>P3</code>) (R3)</h2>
+        <p>Every recommendation below maps <strong>(a) an observed Neo4j finding</strong> to <strong>(b) a concrete TraceCase gap or opportunity</strong>, alongside implementation steps and verification criteria. Use the Priority Filter in Section 1.3 to focus on specific tiers.</p>
+
+        <div class="rec-grid" id="rec-cards">
+          <!-- P0 -->
+          <article class="rec-card" data-priority="P0">
+            <div class="rec-header">
+              <span class="badge badge-p0">P0 Immediate</span>
+              <h4><code>P0-1</code>: Fix <code>verifyDigest('file-demo-001')</code> Lookup Defect &amp; Surface Case <code>sources[]</code> in <code>CaseDetail</code></h4>
+            </div>
+            <div class="rec-cols">
+              <div class="rec-box"><div class="rec-box-title">Observed Neo4j Finding</div>Relate's security/trust model emphasizes deterministic local store integrity and transparent operational checks (<a href="https://relatedb.ai/docs/security/">Relate Security</a>).</div>
+              <div class="rec-box"><div class="rec-box-title">TraceCase Gap / Opportunity</div><code>CaseManager.seedDemo</code> (<code>case-manager.ts:385</code>) writes <code>sources/file-demo-001</code> (no underscore), whereas <code>Importer.verifyDigest</code> (<code>importer.ts:368</code>) searches <code>${sourceFileId}_</code>, breaking <code>App.tsx:2059</code>. <code>CaseDetail</code> also omits <code>sources[]</code>.</div>
+            </div>
+            <p><strong>Implementation Steps:</strong> (1) Update <code>importer.ts:368</code> to match <code>f === sourceFileId || f.startsWith(`${sourceFileId}_`)</code>; (2) add <code>sources: SourceFileSummary[]</code> to <code>CaseDetail</code> (<code>packages/contracts/src/index.ts</code>) and render per-file SHA-256 verification buttons in the <code>Sources</code> tab (<code>App.tsx:1920-2064</code>).</p>
+            <p><strong>Verification Criteria:</strong> Integration test in <code>server.test.ts</code> calling <code>POST /api/v1/cases/:caseId/imports/file-demo-001/verify-digest</code> after <code>demo-seed</code> asserting HTTP <code>200</code> with <code>status: 'verified'</code>.</p>
+          </article>
+
+          <article class="rec-card" data-priority="P0">
+            <div class="rec-header">
+              <span class="badge badge-p0">P0 Immediate</span>
+              <h4><code>P0-2</code>: Replace Hardcoded <code>$120,000</code> ARR in Executive HTML Report &amp; Scenario Banner</h4>
+            </div>
+            <div class="rec-cols">
+              <div class="rec-box"><div class="rec-box-title">Observed Neo4j Finding</div>Neo4j's GraphRAG positioning stresses deterministic, explainable grounding where every reported metric traces back to stored graph facts (<a href="https://neo4j.com/">Neo4j</a>).</div>
+              <div class="rec-box"><div class="rec-box-title">TraceCase Gap / Opportunity</div><code>apps/web/src/utils/executiveReport.ts:260</code> hardcodes <code>$120,000 ARR Impact Scoped</code> on every export, and <code>App.tsx:1187</code> embeds <code>$120k ARR</code> in the workspace banner—violating <code>AGENTS.md</code> for non-demo cases.</div>
+            </div>
+            <p><strong>Implementation Steps:</strong> (1) Add optional <code>annualRecurringRevenue?: number | null</code> on <code>:Customer</code> in <code>demo-seed.ts</code> and <code>CaseExportEnvelope</code>, seeding <code>120000</code> strictly on synthetic <code>crm:acct-104</code>; (2) render ARR from graph properties or fall back to <code>Not Recorded</code> in <code>executiveReport.ts:259-262</code> and <code>App.tsx:1187</code>.</p>
+            <p><strong>Verification Criteria:</strong> Export HTML for a fresh non-demo case and assert <code>$120,000</code> does not appear in the generated HTML output.</p>
+          </article>
+
+          <article class="rec-card" data-priority="P0">
+            <div class="rec-header">
+              <span class="badge badge-p0">P0 Immediate</span>
+              <h4><code>P0-3</code>: Synchronize Documentation &amp; Resolve Temporal <code>&lt;=</code> Query Discrepancy</h4>
+            </div>
+            <div class="rec-cols">
+              <div class="rec-box"><div class="rec-box-title">Observed Neo4j Finding</div>Neo4j and Relate documentation emphasize exact Cypher parity and accurate security surface documentation (<a href="https://relatedb.ai/docs/differences-from-neo4j/">Relate Differences</a>, <a href="https://relatedb.ai/docs/security/">Relate Security</a>).</div>
+              <div class="rec-box"><div class="rec-box-title">TraceCase Gap / Opportunity</div><code>docs/*.md</code> and <code>README.md:180</code> claim <code>AiAdapter</code> &amp; HTML export are deferred despite commits <code>691afe5</code> &amp; <code>39c2433</code>; <code>README.md:13,43</code> has <code>YOUR_VIDEO_ID</code> and <code>:244</code> lists 17 routes instead of 18; <code>DEVPOST_SUBMISSION.md:61-69</code> shows <code>WHERE comp.observedAt &lt;= churn.occurredAt</code> absent in <code>queries.ts:35-58</code>; <code>demoData.ts:387-402</code> diverges from <code>queries.ts</code>.</div>
+            </div>
+            <p><strong>Implementation Steps:</strong> (1) Enforce <code>WHERE churn IS NULL OR source.occurredAt &lt;= churn.occurredAt</code> (or explicitly label post-churn records) in <code>queries.ts:35-58</code>; (2) sync <code>demoData.ts:387-402</code> to exact <code>ALLOWLISTED_INTENTS</code>; (3) update <code>README.md</code>, <code>DEVPOST_SUBMISSION.md</code>, and <code>docs/*.md</code> to document all 18 routes, <code>POST /ai-synthesis</code>, HTML export, and a real/removed video link.</p>
+            <p><strong>Verification Criteria:</strong> Unit test verifying <code>documented_issues_before_churn</code> excludes/flags post-churn records, plus route-count audit confirming 18/18 endpoints documented.</p>
+          </article>
+
+          <article class="rec-card" data-priority="P0">
+            <div class="rec-header">
+              <span class="badge badge-p0">P0 Immediate</span>
+              <h4><code>P0-4</code>: Self-Host Fonts (<code>index.css:6</code>) &amp; Fix Core Reliability / Backup / Test Isolation Bugs</h4>
+            </div>
+            <div class="rec-cols">
+              <div class="rec-box"><div class="rec-box-title">Observed Neo4j Finding</div>Relate's local-first posture guarantees zero unintended external requests from local workspaces (<a href="https://relatedb.ai/docs/security/">Relate Security</a>).</div>
+              <div class="rec-box"><div class="rec-box-title">TraceCase Gap / Opportunity</div><code>apps/web/src/index.css:6</code> fetches Google Fonts; <code>schema.ts:26-28</code> swallows constraint errors; <code>importer.ts:33</code> breaks multiline quoted CSVs; <code>createBackup</code> (<code>case-manager.ts:485-486</code>) omits <code>sources/</code>, <code>findings.jsonl</code>, and <code>audit.jsonl</code>; <code>server.test.ts:214</code> writes to <code>apps/local-api/data/</code>.</div>
+            </div>
+            <p><strong>Implementation Steps:</strong> (1) Remove external Google Fonts <code>@import</code> in <code>index.css:6</code> in favor of bundled local WOFF2 or system UI fonts; (2) surface unexpected constraint errors in <code>schema.ts:26-28</code>; (3) replace <code>raw.split(/\r?\n/)</code> in <code>importer.ts:33</code> with a state-machine RFC 4180 CSV parser; (4) include <code>sources/</code>, <code>findings.jsonl</code>, and <code>audit.jsonl</code> in <code>createBackup</code>/<code>restoreBackup</code>; (5) pass <code>os.tmpdir()</code> <code>dataDir</code> in <code>server.test.ts:214</code>.</p>
+            <p><strong>Verification Criteria:</strong> <code>npm test</code> passes with zero writes to <code>apps/local-api/data/</code>; browser network trace shows zero external requests; multiline CSV and full backup/restore tests pass.</p>
+          </article>
+
+          <!-- P1 -->
+          <article class="rec-card" data-priority="P1">
+            <div class="rec-header">
+              <span class="badge badge-p1">P1 Core Unlock</span>
+              <h4><code>P1-1</code>: Schema-Constrained Ingestion (<code>ProductIssue</code>, <code>Release</code>, <code>SupportInteraction</code>, <code>ChurnEvent</code>) + <code>UNWIND</code> Batching</h4>
+            </div>
+            <div class="rec-cols">
+              <div class="rec-box"><div class="rec-box-title">Observed Neo4j Finding</div><code>r/Neo4j</code> GraphRAG threads and <code>neo4j-graphrag-python</code> (<code>SimpleKGPipeline</code>) / <code>llm-graph-builder</code> show schema-guided extraction and entity resolution prevent unqueryable graphs (<a href="https://www.reddit.com/r/Neo4j/comments/1i0428u/graphrag_defining_the_schemasor_not/">r/Neo4j Schema or Not</a>, <a href="https://github.com/neo4j/neo4j-graphrag-python">neo4j-graphrag-python</a>).</div>
+              <div class="rec-box"><div class="rec-box-title">TraceCase Gap / Opportunity</div><code>Importer.commit</code> (<code>importer.ts:244-285</code>) runs per-row queries creating only <code>SourceRecord</code> and <code>Complaint</code> nodes, leaving 3 of 5 <code>ALLOWLISTED_INTENTS</code> returning 0 rows on newly imported files.</div>
+            </div>
+            <p><strong>Implementation Steps:</strong> (1) Extend CSV/JSON mapping to ingest <code>issueId</code>/<code>issueTitle</code>, <code>releaseVersion</code>, <code>interactionId</code>, and <code>churnOccurredAt</code>/<code>statedReason</code> into <code>ProductIssue</code>, <code>Release</code>, <code>SupportInteraction</code>, <code>ChurnEvent</code>, and <code>TRACKED_AS {linkMethod: 'imported', reviewStatus: 'proposed'}</code>; (2) batch writes with <code>UNWIND $rows AS row</code>; (3) add human review confirmation before imported links mark findings <code>accepted</code>.</p>
+            <p><strong>Verification Criteria:</strong> Import a custom JSON/CSV file with issue/release/churn columns and assert all 5 intents in <code>queries.ts</code> return grounded rows.</p>
+          </article>
+
+          <article class="rec-card" data-priority="P1">
+            <div class="rec-header">
+              <span class="badge badge-p1">P1 Core Unlock</span>
+              <h4><code>P1-2</code>: Adopt <code>@relate/relate@1.2.0</code> <code>CypherVector</code> + Cypher 25 <code>SEARCH</code> for Embedded Hybrid Retrieval</h4>
+            </div>
+            <div class="rec-cols">
+              <div class="rec-box"><div class="rec-box-title">Observed Neo4j Finding</div>Cypher 25 adds native <code>SEARCH ... IN (VECTOR INDEX / FULLTEXT INDEX ...)</code> (<a href="https://neo4j.com/docs/cypher-manual/current/clauses/search/">Cypher Manual — SEARCH</a>); <code>@relate/relate@1.2.0</code> includes <code>CypherVector</code> (<code>index.d.ts:267-277</code>), eliminating the community-criticized "dual-store tax" (<a href="https://community.neo4j.com/c/graphrag/43">Community GraphRAG</a>).</div>
+              <div class="rec-box"><div class="rec-box-title">TraceCase Gap / Opportunity</div><code>matchQuestionIntent</code> (<code>queries.ts:207-238</code>) relies on exact substring keywords (<code>INTENT_SCORE_THRESHOLD = 1</code>), and <code>SourceRecord</code> texts lack semantic or lexical indexing inside Relate.</div>
+            </div>
+            <p><strong>Implementation Steps:</strong> (1) Index <code>SourceRecord.text</code> and <code>Complaint.summary</code> with Relate full-text and/or <code>CypherVector</code> embeddings (using opt-in local ONNX/Ollama embeddings or local lexical fallback with zero default egress); (2) add an allowlisted <code>semantic_evidence_search</code> intent using <code>SEARCH ... LIMIT $limit</code> plus graph hops.</p>
+            <p><strong>Verification Criteria:</strong> Query <code>"analytics PDF export crashes"</code> (no exact intent keywords) and verify grounded retrieval of <code>support:msg-318</code> via Relate index + graph traversal.</p>
+          </article>
+
+          <article class="rec-card" data-priority="P1">
+            <div class="rec-header">
+              <span class="badge badge-p1">P1 Core Unlock</span>
+              <h4><code>P1-3</code>: Implement Portable Single-File <code>.rl</code> Case Export/Import &amp; Lazy <code>listCases()</code> Store Handling</h4>
+            </div>
+            <div class="rec-cols">
+              <div class="rec-box"><div class="rec-box-title">Observed Neo4j Finding</div><code>@relate/relate@1.2.0</code> supports <code>Database.open("./file.rl")</code> in Node (<code>index.d.ts:5-8</code>), cannot open <code>.rl</code> in browser WASM OPFS (<code>docs/RESOURCES.md</code>), and enforces a single-writer lease (<a href="https://relatedb.ai/docs/limitations/">Relate Limitations</a>).</div>
+              <div class="rec-box"><div class="rec-box-title">TraceCase Gap / Opportunity</div><code>ADR-001</code> defers <code>.rl</code> export; meanwhile <code>CaseManager.listCases()</code> (<code>case-manager.ts:152-168</code>) eagerly opens every case store (retaining locks across inactive cases) and hardcodes <code>recordCount: 0</code>.</div>
+            </div>
+            <p><strong>Implementation Steps:</strong> (1) Refactor <code>listCases()</code> to read cached counts from <code>manifest.json</code> instead of opening inactive stores; (2) add Node-side <code>GET /api/v1/cases/:caseId/export-rl</code> and <code>POST /api/v1/cases/import-rl</code> using Relate's checkpoint + <code>.rl</code> export/open workflow (never in browser WASM).</p>
+            <p><strong>Verification Criteria:</strong> Export <code>case-alpha</code> to <code>.rl</code>, import into <code>case-alpha-clone</code>, assert identical node/relationship counts, and confirm <code>listCases()</code> leaves inactive stores unlocked.</p>
+          </article>
+
+          <article class="rec-card" data-priority="P1">
+            <div class="rec-header">
+              <span class="badge badge-p1">P1 Core Unlock</span>
+              <h4><code>P1-4</code>: Surface <code>EXPLAIN</code>/<code>PROFILE</code> (<code>relate.plan/v1</code>) Diagnostics &amp; Upgrade <code>RelateGraph.tsx</code></h4>
+            </div>
+            <div class="rec-cols">
+              <div class="rec-box"><div class="rec-box-title">Observed Neo4j Finding</div><code>@relate/relate@1.2.0</code> <code>Result.consume()</code> exposes <code>parseMs</code>, <code>planMs</code>, <code>executeMs</code>, <code>notifications</code>, and <code>plan</code> (<code>relate.plan/v1</code>: <code>db_hits</code>, <code>hops</code>, <code>memory_bytes</code>; <code>index.d.ts:110-149, 283-312</code>).</div>
+              <div class="rec-box"><div class="rec-box-title">TraceCase Gap / Opportunity</div><code>QuestionResponse</code> surfaces only <code>executionMs</code>. <code>RelateGraph.tsx:80-83</code> infers a <code>Churn Event</code> node without a <code>ChurnEvent</code> record, omits <code>Release</code>/<code>SupportInteraction</code> nodes, and silently caps at 3 complaints / 2 issues.</div>
+            </div>
+            <p><strong>Implementation Steps:</strong> (1) Expose <code>planSummary</code> (<code>parseMs</code>, <code>planMs</code>, <code>dbHits</code>, <code>hops</code>, <code>memoryBytes</code>) via <code>RelateStore.transformResult</code> and Live Cypher Inspector; (2) render <code>ChurnEvent</code> strictly from data, add <code>Release</code>/<code>SupportInteraction</code> styles, and show an explicit <code>+N hidden nodes</code> truncation badge.</p>
+            <p><strong>Verification Criteria:</strong> Live Cypher Inspector displays plan metrics, and <code>RelateGraph</code> renders zero phantom <code>Churn Event</code> nodes when <code>ChurnEvent</code> is absent.</p>
+          </article>
+
+          <!-- P2 -->
+          <article class="rec-card" data-priority="P2">
+            <div class="rec-header">
+              <span class="badge badge-p2">P2 Hardening</span>
+              <h4><code>P2-1</code>: Harden <code>POST /ai-synthesis</code> Envelope Verification, Indirect Injection Scanning &amp; Audit Logging</h4>
+            </div>
+            <div class="rec-cols">
+              <div class="rec-box"><div class="rec-box-title">Observed Neo4j Finding</div>Neo4j's agent security guidance mandates database-verified grounding and defense against untrusted text poisoning in GraphRAG (<a href="https://relatedb.ai/docs/turn-questions-into-cypher-with-an-llm/">Relate Text-to-Cypher</a>, <a href="https://relatedb.ai/docs/security/">Relate Security</a>).</div>
+              <div class="rec-box"><div class="rec-box-title">TraceCase Gap / Opportunity</div><code>server.ts:535-555</code> accepts arbitrary client-supplied <code>envelope</code> bodies without checking <code>findings.jsonl</code>/Relate; <code>ai-adapter.ts:94-126</code> scans only <code>envelope.question</code> (missing <code>records[].text</code>); audit logs write <code>'ask_question'</code> instead of <code>'ai_synthesis'</code>.</div>
+            </div>
+            <p><strong>Implementation Steps:</strong> (1) Require <code>findingId</code> loaded from <code>caseManager.loadFindings(caseId)</code> (or verify records against Relate) and reject unverified body envelopes; (2) scan <code>records[].text</code> and <code>summary</code> with <code>normalizeForDetection</code> + <code>INJECTION_PATTERNS</code>; (3) add <code>'ai_synthesis'</code> to <code>AuditLogEntry['action']</code> (<code>contracts/index.ts:172-182</code>).</p>
+            <p><strong>Verification Criteria:</strong> Tests confirm forged body envelopes return <code>400</code>/<code>404</code>, injected ticket texts trigger <code>warnings[]</code>, and <code>audit.jsonl</code> records <code>action: 'ai_synthesis'</code>.</p>
+          </article>
+
+          <article class="rec-card" data-priority="P2">
+            <div class="rec-header">
+              <span class="badge badge-p2">P2 Interop</span>
+              <h4><code>P2-2</code>: Expose Read-Only MCP Tool Bridge (<code>relate serve --mcp stdio</code> / Allowlisted MCP) &amp; TOON Summaries</h4>
+            </div>
+            <div class="rec-cols">
+              <div class="rec-box"><div class="rec-box-title">Observed Neo4j Finding</div>Neo4j MCP servers (<a href="https://github.com/neo4j-contrib/mcp-neo4j"><code>mcp-neo4j</code></a>, <a href="https://github.com/neo4j/mcp"><code>neo4j/mcp</code></a>) and Relate's <code>relate serve --mcp stdio</code> + <strong>TOON Agent Mode</strong> (<a href="https://neo4j.com/blog/meet-relate-by-neo4j-embedded-database-ai-agents/">Neo4j Blog</a>) standardize local AI agent integration.</div>
+              <div class="rec-box"><div class="rec-box-title">TraceCase Gap / Opportunity</div>TraceCase has no MCP surface, forcing external coding/investigation agents to either call HTTP directly or bypass TraceCase's allowlisted intents/provenance checks.</div>
+            </div>
+            <p><strong>Implementation Steps:</strong> (1) Ship an optional local stdio MCP server exposing read-only allowlisted tools (<code>list_cases</code>, <code>ask_allowlisted_question</code>, <code>get_record_provenance</code>, <code>verify_source_digest</code>) over <code>RelateStore({ readOnly: true })</code>; (2) return compact TOON tables alongside strict citation IDs.</p>
+            <p><strong>Verification Criteria:</strong> Smoke-test MCP stdio <code>tools/list</code> and <code>ask_allowlisted_question</code> against <code>case-alpha-seed</code> in read-only mode with zero write exposure.</p>
+          </article>
+
+          <article class="rec-card" data-priority="P2">
+            <div class="rec-header">
+              <span class="badge badge-p2">P2 Quality</span>
+              <h4><code>P2-3</code>: Add <code>@tracecase/web</code> Automated UI/E2E Suite &amp; Close Backend Edge-Case Test Gaps</h4>
+            </div>
+            <div class="rec-cols">
+              <div class="rec-box"><div class="rec-box-title">Observed Neo4j Finding</div>Neo4j's <code>mcp-neo4j</code> and <code>neo4j-graphrag-python</code> emphasize automated schema/grounding verification across retrieval and presentation layers (<a href="https://github.com/neo4j/neo4j-graphrag-python">neo4j-graphrag-python</a>).</div>
+              <div class="rec-box"><div class="rec-box-title">TraceCase Gap / Opportunity</div><code>@tracecase/web</code> has <strong><code>0</code> automated tests</strong> (<code>apps/web/package.json:6-11</code>); backend tests also omit <code>423 STORE_LOCKED</code>, multiline CSV, <code>file-demo-001</code> <code>verify-digest</code>, and persisted <code>GET /backups</code>.</div>
+            </div>
+            <p><strong>Implementation Steps:</strong> (1) Add Vitest + Testing Library tests in <code>apps/web</code> for <code>executiveReport.ts</code>, <code>RelateGraph.tsx</code>, and <code>demoData.ts</code> parity; (2) add Playwright E2E smoke tests covering the 60s guided investigation and HTML export; (3) add <code>GET /api/v1/cases/:caseId/backups</code> and <code>423</code>/CSV backend tests.</p>
+            <p><strong>Verification Criteria:</strong> <code>npm test</code> executes both backend and <code>@tracecase/web</code> suites cleanly with zero console errors or tracked-file mutations.</p>
+          </article>
+
+          <article class="rec-card" data-priority="P2">
+            <div class="rec-header">
+              <span class="badge badge-p2">P2 Modeling</span>
+              <h4><code>P2-4</code>: Introduce Bi-Temporal Link Validity &amp; Contradictory-Evidence Fixture</h4>
+            </div>
+            <div class="rec-cols">
+              <div class="rec-box"><div class="rec-box-title">Observed Neo4j Finding</div><strong>Graphiti / Zep</strong> bi-temporal graphs (<a href="https://neo4j.com/blog/connected-intelligence-operationalizing-production-grade-graph-solutions-across-enterprise-networks/">Neo4j Connected Intelligence Blog</a>) and <code>neo4j-labs/agent-memory</code> model validity windows, edge invalidation, and reasoning traces.</div>
+              <div class="rec-box"><div class="rec-box-title">TraceCase Gap / Opportunity</div><code>AGENTS.md</code> mandates explicit handling of missing/contradictory evidence, and <code>README.md:321</code> notes a contradictory-evidence fixture is still deferred; <code>TRACKED_AS</code> lacks validity window fields.</div>
+            </div>
+            <p><strong>Implementation Steps:</strong> (1) Add optional bi-temporal properties (<code>observedAt</code>, <code>validFrom</code>, <code>validTo</code>, <code>disputedByRecordId</code>) to <code>TRACKED_AS</code>/<code>SUPPORTED_BY</code> in <code>docs/DATA_MODEL.md</code> and <code>queries.ts</code>; (2) ship a synthetic contradictory-evidence fixture showing conflicting cancellation reasons.</p>
+            <p><strong>Verification Criteria:</strong> Running <code>documented_issues_before_churn</code> on the contradictory fixture surfaces both supporting and conflicting records in <code>EvidenceEnvelope.records</code> and <code>limitations[]</code>.</p>
+          </article>
+
+          <!-- P3 -->
+          <article class="rec-card" data-priority="P3">
+            <div class="rec-header">
+              <span class="badge badge-p3">P3 Scale-Up</span>
+              <h4><code>P3-1</code>: Optional <code>neo4j-driver</code> / <code>relate serve --bolt</code> Scale-Up Adapter &amp; Cross-Account Analytics</h4>
+            </div>
+            <div class="rec-cols">
+              <div class="rec-box"><div class="rec-box-title">Observed Neo4j Finding</div>Relate keeps graphs in single-process RAM without clustering (<a href="https://relatedb.ai/docs/limitations/">Relate Limitations</a>), whereas <code>relate serve --bolt 7687</code> speaks Bolt natively to <a href="https://www.npmjs.com/package/neo4j-driver"><code>neo4j-driver</code></a> (<code>6.x</code>), bridging to Neo4j Server, AuraDB, GDS, and Virtual Graph.</div>
+              <div class="rec-box"><div class="rec-box-title">TraceCase Gap / Opportunity</div><code>packages/graph/src/relate-store.ts</code> hard-wires queries to in-process Relate handles, and <code>repeated_linked_issues</code> (<code>queries.ts:93-123</code>) is strictly single-customer scoped.</div>
+            </div>
+            <p><strong>Implementation Steps:</strong> (1) Extract a <code>GraphStore</code> interface from <code>RelateStore</code> and implement an optional <code>BoltGraphStore</code> via <code>neo4j-driver</code>; (2) add an allowlisted <code>cross_account_issue_frequency</code> aggregation intent (<code>COUNT(DISTINCT c)</code>) gated behind multi-account / Bolt mode.</p>
+            <p><strong>Verification Criteria:</strong> Run <code>relate-schema-demo.test.ts</code> against both <code>RelateStore</code> and <code>BoltGraphStore</code> (<code>relate serve --bolt 7687</code>) asserting identical <code>EvidenceEnvelope</code> outputs.</p>
+          </article>
+
+          <article class="rec-card" data-priority="P3">
+            <div class="rec-header">
+              <span class="badge badge-p3">P3 Ecosystem</span>
+              <h4><code>P3-2</code>: Upstream <code>Database.close()</code>/<code>Connection.disconnect()</code> PR to <code>relatedb/relate</code> &amp; Team Pilot Security Gate</h4>
+            </div>
+            <div class="rec-cols">
+              <div class="rec-box"><div class="rec-box-title">Observed Neo4j Finding</div>Neo4j Enterprise / AuraDB Business Critical establish RBAC, SSO, and TLS (<a href="https://neo4j.com/product/auradb/">AuraDB</a>), while <code>@relate/relate@1.2.0</code> (<code>index.js:402-435, 541-668</code>) omits JS <code>.close()</code>/<code>.disconnect()</code> despite exporting C ABI symbols (<code>index.js:105, 115</code>).</div>
+              <div class="rec-box"><div class="rec-box-title">TraceCase Gap / Opportunity</div>TraceCase relies on direct <code>koffi</code> FFI handle teardown (<code>relate-store.ts:23-61</code>), and <code>docs/SECURITY_PRIVACY.md</code> gates multi-user team pilots on auth/RBAC, CSRF tokens, and encrypted backups/stores.</div>
+            </div>
+            <p><strong>Implementation Steps:</strong> (1) Submit an upstream PR to <a href="https://github.com/relatedb/relate"><code>relatedb/relate</code></a> (<code>clients/javascript</code>) exposing <code>Database.prototype.close()</code> and <code>Connection.prototype.disconnect()</code> while retaining TraceCase's <code>koffi</code> fallback until upgraded; (2) implement Milestone 8 pilot gates (CSRF middleware, OIDC/local RBAC, AES-256-GCM encrypted <code>.rl</code>/backup archives).</p>
+            <p><strong>Verification Criteria:</strong> Upstream patch releases locks cleanly without <code>koffi</code>; pilot security tests confirm unauthenticated or CSRF-missing POSTs return <code>401</code>/<code>403</code>.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- SECTION 6: REFERENCES -->
+      <section class="section-card" id="sec-refs" aria-labelledby="h-refs">
+        <h2 id="h-refs">6. Reference &amp; Citation Index</h2>
+
+        <details class="ref-details" open>
+          <summary>6.1 External Neo4j &amp; Community URLs (R1)</summary>
+          <ul>
+            <li><strong>Company, Scale &amp; Products:</strong> <a href="https://neo4j.com/"><code>https://neo4j.com/</code></a> · <a href="https://en.wikipedia.org/wiki/Neo4j"><code>https://en.wikipedia.org/wiki/Neo4j</code></a> · <a href="https://www.prnewswire.com/news-releases/neo4j-surpasses-200m-in-revenue-accelerates-leadership-in-genai-driven-graph-technology-302310118.html">PRNewswire $200M ARR</a> · <a href="https://neo4j.com/product/auradb/"><code>https://neo4j.com/product/auradb/</code></a> · <a href="https://neo4j.com/product/neo4j-graph-database/"><code>https://neo4j.com/product/neo4j-graph-database/</code></a></li>
+            <li><strong>Docs &amp; Language Standards:</strong> <a href="https://neo4j.com/docs/"><code>https://neo4j.com/docs/</code></a> · <a href="https://neo4j.com/docs/cypher-manual/current/clauses/search/">Cypher <code>SEARCH</code></a> · <a href="https://neo4j.com/docs/cypher-manual/current/indexes/search-indexes/vector-indexes/">Vector Indexes</a> · <a href="https://neo4j.com/docs/cypher-manual/current/indexes/search-indexes/full-text-indexes/">Full-Text Indexes</a> · <a href="https://neo4j.com/docs/cypher-manual/current/introduction/gql-conformance/">GQL Conformance</a> · <a href="https://neo4j.com/blog/iso-gql-database-language/">ISO GQL Blog</a> · <a href="https://neo4j.com/docs/javascript-driver/current/datatypes/">JS Driver Docs</a> · <a href="https://www.npmjs.com/package/neo4j-driver">npm <code>neo4j-driver</code></a> · <a href="https://neo4j.com/docs/graph-data-science/current/">GDS Docs</a> · <a href="https://neo4j.com/docs/aura/current/">Aura Docs</a> · <a href="https://neo4j.com/docs/genai/">GenAI Docs</a> · <a href="https://neo4j.com/labs/">Neo4j Labs</a> · <a href="https://graphacademy.neo4j.com/">GraphAcademy</a></li>
+            <li><strong>Relate by Neo4j (<code>relatedb/relate</code>) vs. Legacy (<code>neo4j-devtools/relate</code>):</strong> <a href="https://relatedb.ai/"><code>https://relatedb.ai/</code></a> · <a href="https://github.com/relatedb/relate"><code>github.com/relatedb/relate</code></a> · <a href="https://github.com/relatedb/relate/releases">Relate Releases</a> · <a href="https://www.npmjs.com/package/@relate/relate">npm <code>@relate/relate</code></a> · <a href="https://relatedb.ai/docs/limitations/">Relate Limitations</a> · <a href="https://relatedb.ai/docs/differences-from-neo4j/">Relate Differences</a> · <a href="https://relatedb.ai/docs/security/">Relate Security</a> · <a href="https://relatedb.ai/docs/security-and-trust/">Relate Security &amp; Trust</a> · <a href="https://relatedb.ai/docs/turn-questions-into-cypher-with-an-llm/">Relate Text2Cypher</a> · <a href="https://neo4j.com/blog/meet-relate-by-neo4j-embedded-database-ai-agents/">Meet Relate Blog</a> · <a href="https://neo4j.com/blog/graph-database/announcing-the-relate-by-neo4j-hackathon-2026-build-ai-agents-on-an-embedded-graph-database/">Relate Hackathon Blog</a> · <a href="https://relate.devpost.com/">Relate Devpost</a> · <a href="https://github.com/neo4j-devtools/relate">Legacy <code>neo4j-devtools/relate</code></a></li>
+            <li><strong>GraphRAG, Agent Tooling &amp; Strategic Initiatives:</strong> <a href="https://github.com/neo4j/neo4j-graphrag-python"><code>neo4j-graphrag-python</code></a> · <a href="https://pypi.org/project/neo4j-graphrag/">PyPI <code>neo4j-graphrag</code></a> · <a href="https://github.com/neo4j-labs/llm-graph-builder"><code>llm-graph-builder</code></a> · <a href="https://github.com/neo4j-contrib/mcp-neo4j"><code>mcp-neo4j</code></a> · <a href="https://github.com/neo4j/mcp"><code>neo4j/mcp</code></a> · <a href="https://github.com/neo4j-labs/agent-memory"><code>agent-memory</code></a> · <a href="https://neo4j.com/blog/modeling-agent%20memory/">Agent Memory Blog</a> · <a href="https://github.com/docker/genai-stack"><code>docker/genai-stack</code></a> · <a href="https://neo4j.com/press-releases/neo4j-aura-graph-analytics-launch/">Aura Graph Analytics PR</a> · <a href="https://neo4j.com/blog/neo4j-aura-agent-general-availability/">Aura Agent GA</a> · <a href="https://neo4j.com/blog/neo4j-virtual-graph-generally-available/">Virtual Graph GA</a> · <a href="https://neo4j.com/blog/2025-year-of-ai-and-scalability/">Infinigraph / 2025 Scalability</a> · <a href="https://neo4j.com/blog/connected-intelligence-operationalizing-production-grade-graph-solutions-across-enterprise-networks/">Connected Intelligence Blog</a> · <a href="https://neo4j.com/press-releases/neo4j-microsoft-genai-data-solutions/">Microsoft PR</a> · <a href="https://neo4j.com/blog/microsoft-fabric-strategy-neo4j-graph-intelligence/">Microsoft Fabric Blog</a> · <a href="https://neo4j.com/blog/neo4j-identity-resolution-snowflake-ai-data-cloud/">Snowflake Blog</a> · <a href="https://neo4j.com/blog/a-knowledge-layer-for-your-agentic-systems-on-google-cloud/">Google Cloud Blog</a> · <a href="https://neo4j.com/blog/improve-genai-challenges-on-aws-with-graph-technology/">AWS Blog</a> · <a href="https://neo4j.com/nodes/2025/">NODES 2025</a> · <a href="https://neo4j.com/nodes/2026/">NODES 2026</a></li>
+            <li><strong>Community Discussions:</strong> <a href="https://www.reddit.com/r/Neo4j/comments/1kpeoae/relate_by_neo4j_is_live_opensource_embedded/"><code>r/Neo4j</code> Relate Launch</a> · <a href="https://www.reddit.com/r/Neo4j/comments/1ivd2e3/structured_reasoning_boosts_text2cypher_accuracy/"><code>r/Neo4j</code> Text2Cypher CoT/GRPO</a> · <a href="https://www.reddit.com/r/Neo4j/comments/1cufr1i/new_finetuned_text2cypher_model_based_on_llama3/"><code>r/Neo4j</code> Llama3 Text2Cypher</a> · <a href="https://www.reddit.com/r/Neo4j/comments/1i0428u/graphrag_defining_the_schemasor_not/"><code>r/Neo4j</code> Schema or Not</a> · <a href="https://www.reddit.com/r/Neo4j/comments/1ldlkg8/sql_dev_tries_graph_database_for_the_first_time/"><code>r/Neo4j</code> SQL Dev</a> · <a href="https://community.neo4j.com/t/llm-python-chatbots-using-read-only-connections-to-db-for-text-to-cypher-tool/78418">Community Read-Only</a> · <a href="https://community.neo4j.com/c/graphrag/43">Community GraphRAG</a> · <a href="https://community.neo4j.com/t/pricing-details-on-using-enterprise-edition/80862">Community Enterprise Pricing</a> · <a href="https://community.neo4j.com/t/how-exactly-neo4j-aura-price-is-formed/48710">Community Aura Pricing</a> · <a href="https://news.ycombinator.com/item?id=2462372">HN GPLv3</a> · <a href="https://news.ycombinator.com/item?id=14436582">HN Enterprise</a></li>
+          </ul>
+        </details>
+
+        <details class="ref-details" open>
+          <summary>6.2 TraceCase Repository &amp; <code>@relate/relate@1.2.0</code> Local Artifacts (R2/R3)</summary>
+          <ul>
+            <li><code>node_modules/@relate/relate/{package.json,README.md,index.d.ts,index.js,errors.js,.agents/skills/relate/SKILL.md}</code></li>
+            <li><code>AGENTS.md</code>, <code>README.md</code>, <code>DEVPOST_SUBMISSION.md</code>, <code>package.json</code>, <code>docs/{PRODUCT_REQUIREMENTS,ARCHITECTURE,DATA_MODEL,SECURITY_PRIVACY,IMPLEMENTATION_PLAN,QUALITY_ASSURANCE,OPERATIONS,RESOURCES}.md</code></li>
+            <li><code>packages/contracts/src/index.ts</code></li>
+            <li><code>packages/graph/src/{relate-store.ts,schema.ts,demo-seed.ts,queries.ts}</code> &amp; <code>packages/graph/test/{relate-spike.test.ts,relate-schema-demo.test.ts}</code></li>
+            <li><code>apps/local-api/src/{index.ts,server.ts,case-manager.ts,importer.ts,ai-adapter.ts}</code> &amp; <code>apps/local-api/test/{server.test.ts,ai-adapter.test.ts}</code></li>
+            <li><code>apps/web/src/{App.tsx,LandingPage.tsx,demoData.ts,index.css,components/RelateGraph.tsx,utils/executiveReport.ts}</code> &amp; <code>apps/web/package.json</code></li>
+            <li><code>data/cases/case-alpha-seed/</code> &amp; <code>fixtures/{sample_support_tickets.csv,sample_support_tickets.json}</code></li>
+          </ul>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var themeBtn = document.getElementById('theme-toggle');
+      var themeLabel = document.getElementById('theme-toggle-label');
+      var printBtn = document.getElementById('print-btn');
+
+      if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        root.setAttribute('data-theme', 'dark');
+        themeLabel.textContent = 'Light Mode';
+      }
+
+      themeBtn.addEventListener('click', function () {
+        var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        themeLabel.textContent = next === 'dark' ? 'Light Mode' : 'Dark Mode';
+      });
+
+      printBtn.addEventListener('click', function () {
+        window.print();
+      });
+
+      // Priority filter for roadmap table & recommendation cards
+      var filterBtns = Array.prototype.slice.call(document.querySelectorAll('.filter-btn'));
+      var matrixRows = Array.prototype.slice.call(document.querySelectorAll('#roadmap-matrix tbody tr'));
+      var recCards = Array.prototype.slice.call(document.querySelectorAll('#rec-cards .rec-card'));
+
+      filterBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.getAttribute('data-filter') || 'all';
+          filterBtns.forEach(function (b) {
+            b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+          });
+          matrixRows.forEach(function (row) {
+            var p = row.getAttribute('data-priority');
+            row.hidden = target !== 'all' && p !== target;
+          });
+          recCards.forEach(function (card) {
+            var p = card.getAttribute('data-priority');
+            card.hidden = target !== 'all' && p !== target;
+          });
+        });
+      });
+
+      // Active TOC scroll-spy
+      var tocLinks = Array.prototype.slice.call(document.querySelectorAll('.toc-link'));
+      var sections = tocLinks
+        .map(function (link) {
+          var id = (link.getAttribute('href') || '').slice(1);
+          return id ? document.getElementById(id) : null;
+        })
+        .filter(Boolean);
+
+      if ('IntersectionObserver' in window && sections.length > 0) {
+        var observer = new IntersectionObserver(
+          function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) {
+                var activeHref = '#' + entry.target.id;
+                tocLinks.forEach(function (link) {
+                  if (link.getAttribute('href') === activeHref) {
+                    link.classList.add('active');
+                  } else {
+                    link.classList.remove('active');
+                  }
+                });
+              }
+            });
+          },
+          { rootMargin: '-18% 0px -70% 0px', threshold: 0.01 }
+        );
+        sections.forEach(function (sec) {
+          observer.observe(sec);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

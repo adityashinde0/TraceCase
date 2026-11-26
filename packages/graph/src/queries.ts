@@ -37,6 +37,8 @@ export const ALLOWLISTED_INTENTS: Record<SupportedQueryIntent, QueryIntentDefini
             -[link:TRACKED_AS]->(issue:ProductIssue)
       MATCH (complaint)-[:SUPPORTED_BY]->(source:SourceRecord)
       OPTIONAL MATCH (c)-[:EXPERIENCED]->(churn:ChurnEvent)
+      WITH c, complaint, link, issue, source, churn
+      WHERE churn.occurredAt IS NULL OR complaint.observedAt IS NULL OR complaint.observedAt <= churn.occurredAt
       RETURN c.customerId AS customerId,
              c.displayName AS customerName,
              complaint.complaintId AS complaintId,

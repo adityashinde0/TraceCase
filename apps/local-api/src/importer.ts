@@ -365,7 +365,7 @@ export class Importer {
 
     const sourcesDir = this.caseManager.getSourcesDir(caseId);
     const files = fs.readdirSync(sourcesDir);
-    const targetFile = files.find((f) => f.startsWith(`${sourceFileId}_`));
+    const targetFile = files.find((f) => f === sourceFileId || f.startsWith(`${sourceFileId}_`));
 
     if (!targetFile) {
       throw new Error(`Retained source file for "${sourceFileId}" not found on disk.`);

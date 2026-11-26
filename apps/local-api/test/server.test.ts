@@ -234,3 +234,57 @@ test('Local API: Security blocks unauthorized CORS origins and arbitrary cypher'
     await app.close();
   }
 });
+
+test('Regression R1: verifyDigest succeeds for file-demo-001 against retained disk bytes and detects tampering/invalid IDs', async () => {
+  const tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tracecase-demo-digest-test-'));
+  const app = createServer({ dataDir: tmpDataDir });
+
+  try {
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases',
+      payload: { name: 'Demo Digest Check', caseId: 'case-demo-verify' },
+    });
+    assert.equal(createRes.statusCode, 201);
+
+    const seedRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases/case-demo-verify/demo-seed',
+    });
+    assert.equal(seedRes.statusCode, 200);
+
+    // 1. Verify exact-byte SHA-256 digest for seeded file-demo-001 (stored without underscore suffix)
+    const verifyRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases/case-demo-verify/imports/file-demo-001/verify-digest',
+    });
+    assert.equal(verifyRes.statusCode, 200);
+    const verifyData = JSON.parse(verifyRes.body);
+    assert.equal(verifyData.sourceFileId, 'file-demo-001');
+    assert.equal(verifyData.status, 'verified');
+    assert.ok(verifyData.manifestSha256);
+    assert.equal(verifyData.computedSha256, verifyData.manifestSha256);
+
+    // 2. Reject invalid/path-traversal sourceFileId
+    const invalidRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases/case-demo-verify/imports/file-invalid-id/verify-digest',
+    });
+    assert.equal(invalidRes.statusCode, 400);
+
+    // 3. Detect disk byte tampering as mismatch
+    const demoFilePath = path.join(tmpDataDir, 'cases', 'case-demo-verify', 'sources', 'file-demo-001');
+    fs.appendFileSync(demoFilePath, '\n/* tampered */');
+    const mismatchRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases/case-demo-verify/imports/file-demo-001/verify-digest',
+    });
+    assert.equal(mismatchRes.statusCode, 200);
+    const mismatchData = JSON.parse(mismatchRes.body);
+    assert.equal(mismatchData.status, 'mismatch');
+    assert.notEqual(mismatchData.computedSha256, mismatchData.manifestSha256);
+  } finally {
+    await app.close();
+    fs.rmSync(tmpDataDir, { recursive: true, force: true });
+  }
+});
