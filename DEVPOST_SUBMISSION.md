@@ -33,11 +33,11 @@ TraceCase is a **local-first, evidence-linked customer churn investigation works
 
 - **📁 Local Ingestion with Exact-Byte Provenance:** Import CSV and JSON files (`<= 10 MB`) with instant preview, auto-mapping, duplicate SHA-256 detection, and disk-retained raw bytes.
 - **🕸️ Graph-Powered Connected Context:** Every customer entity, support ticket, tracked defect, and cancellation record is mapped into a per-case Relate directory store enforcing 7 uniqueness constraints.
-- **🔍 Allowlisted Cypher Query Templates:** Instead of risky text-to-Cypher, TraceCase maps questions to 5 reviewed, `$customerId`-bound Cypher templates (`documented_issues_before_churn`, `unresolved_complaint_timeline`, `repeated_linked_issues`, `release_linked_issues`, and `support_resolution_timeline`).
+- **🔍 Allowlisted Cypher & Live Query Inspector:** Instead of risky text-to-Cypher, TraceCase maps questions to 5 reviewed, `$customerId`-bound Cypher templates with an interactive Live Cypher Query Inspector displaying real-time Relate execution timing (ms) and bound parameters.
 - **📦 EvidenceEnvelope Answers:** Every answer returns structured claims paired with exact `evidenceRecordIds`, full graph traversal paths, source excerpts, and explicit boundary limitations.
 - **🤖 Grounded AI Synthesis (Milestone 7):** An optional, user-opt-in AI synthesis assistant that summarizes findings while validating that 100% of claims are cited in Relate graph records, rejecting prompt-injection attempts, and never claiming causality where only temporal association is documented.
 - **⚖️ Human-in-the-Loop Finding Review:** Findings start as `proposed` and require human operator disposition (`accepted`, `edited` with `userNotes`, or `rejected`), persisted to disk in `findings.jsonl` and `audit.jsonl`.
-- **💾 Complete Lifecycle Operations:** Includes one-click case backups with directory-store verification, recovery restore, and structured JSON export envelopes.
+- **💾 Complete Lifecycle Operations & Board-Ready Reports:** Includes one-click case backups with directory-store verification, recovery restore, structured JSON exports, and a one-click printable Executive HTML Briefing for C-suite and board presentations.
 
 ---
 

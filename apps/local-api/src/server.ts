@@ -13,7 +13,7 @@ import {
   AiSynthesisRequest,
   AiSynthesisResponse,
 } from '@tracecase/contracts';
-import { executeQuestionQuery, matchQuestionIntent } from '@tracecase/graph';
+import { executeQuestionQuery, matchQuestionIntent, ALLOWLISTED_INTENTS } from '@tracecase/graph';
 import { CaseManager } from './case-manager.js';
 import { Importer } from './importer.js';
 import { AiAdapter } from './ai-adapter.js';
@@ -343,6 +343,7 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
           targetCustId = custRes.rows[0]?.id ? String(custRes.rows[0].id) : 'crm:acct-104';
         }
 
+        const startTime = Date.now();
         const envelope = executeQuestionQuery(store, {
           intent: matchedIntent,
           questionText,
@@ -350,6 +351,7 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
           limit,
           offset,
         });
+        const executionMs = Math.max(1, Date.now() - startTime);
 
         // SEC-1/REL-1: Persist finding to disk immediately
         caseManager.persistFinding(caseId, envelope);
@@ -365,6 +367,9 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
           intent: matchedIntent,
           evidenceEnvelope: envelope,
           total: envelope.records.length,
+          cypher: ALLOWLISTED_INTENTS[matchedIntent]?.cypherTemplate.trim(),
+          params: { customerId: targetCustId, limit, offset },
+          executionMs,
         };
       } catch (err: unknown) {
         return reply.code(500).send({

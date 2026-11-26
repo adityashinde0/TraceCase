@@ -133,6 +133,9 @@ export interface QuestionResponse {
   evidenceEnvelope?: EvidenceEnvelope;
   message?: string;
   total?: number;
+  cypher?: string;
+  params?: Record<string, unknown>;
+  executionMs?: number;
 }
 
 // Import Preview & Commit

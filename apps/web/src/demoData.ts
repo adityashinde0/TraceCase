@@ -371,3 +371,33 @@ export function buildSyntheticEnvelope(
       };
   }
 }
+
+export const DEMO_CYPHER_TEMPLATES: Record<string, string> = {
+  documented_issues_before_churn: `MATCH (c:Customer {customerId: $customerId})-[:RAISED]->(complaint:Complaint)
+      -[link:TRACKED_AS]->(issue:ProductIssue)
+MATCH (complaint)-[:SUPPORTED_BY]->(source:SourceRecord)
+OPTIONAL MATCH (c)-[:EXPERIENCED]->(churn:ChurnEvent)
+RETURN c.customerId, complaint.summary, source.recordId, issue.issueId, churn.occurredAt
+ORDER BY source.occurredAt ASC`,
+  unresolved_complaint_timeline: `MATCH (c:Customer {customerId: $customerId})-[:RAISED]->(complaint:Complaint)
+MATCH (complaint)-[:SUPPORTED_BY]->(source:SourceRecord)
+OPTIONAL MATCH (complaint)-[link:TRACKED_AS]->(issue:ProductIssue)
+RETURN c.customerId, complaint.summary, source.recordId, issue.title
+ORDER BY source.occurredAt ASC`,
+  repeated_linked_issues: `MATCH (c:Customer {customerId: $customerId})-[:RAISED]->(complaint:Complaint)
+MATCH (complaint)-[:TRACKED_AS]->(issue:ProductIssue)
+MATCH (complaint)-[:SUPPORTED_BY]->(source:SourceRecord)
+RETURN issue.issueId, issue.title, count(complaint) AS complaintCount
+ORDER BY complaintCount DESC`,
+  release_linked_issues: `MATCH (c:Customer {customerId: $customerId})-[:RAISED]->(complaint:Complaint)
+MATCH (complaint)-[:TRACKED_AS]->(issue:ProductIssue)
+MATCH (issue)-[:INTRODUCED_IN]->(release:Release)
+MATCH (complaint)-[:SUPPORTED_BY]->(source:SourceRecord)
+RETURN release.version, issue.title, source.text
+ORDER BY release.releasedAt ASC`,
+  support_resolution_timeline: `MATCH (c:Customer {customerId: $customerId})-[:HAD_INTERACTION]->(interaction:SupportInteraction)
+MATCH (interaction)-[:SUPPORTED_BY]->(source:SourceRecord)
+OPTIONAL MATCH (interaction)-[:ESCALATED_TO]->(issue:ProductIssue)
+RETURN interaction.interactionId, interaction.status, source.text, issue.title
+ORDER BY interaction.openedAt ASC`,
+};
