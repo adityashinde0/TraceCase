@@ -11,8 +11,8 @@ TraceCase is implemented as a **local-first TypeScript monorepo** with an embedd
 - **Local application service (`@tracecase/local-api`):** Node.js + TypeScript + Fastify v5 (`apps/local-api`, bound to `127.0.0.1:4000` by default).
 - **Graph engine (`@tracecase/graph`):** `@relate/relate@1.2.0` embedded inside `@tracecase/local-api`, with `koffi@^3.3.8` native FFI handle cleanup on `close()`.
 - **Shared contracts (`@tracecase/contracts`):** Typed DTOs and envelopes shared across API and UI.
-- **Persistence (v0.1):** One Relate directory store (`graph/`) per active case under `<dataDir>/cases/<caseId>/`, paired with retained source files, `manifest.json`, `audit.jsonl`, `findings.jsonl`, and verified directory-store backups. Portable `.rl` graph export via Relate's CLI `relate clone` workflow remains **planned** (not yet implemented in code).
-- **Question answering:** Deterministic scored keyword routing (`matchQuestionIntent`) across **5 allowlisted, parameterized Cypher templates** (`ALLOWLISTED_INTENTS`). `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) is an opt-in library module disabled by default (`AI_ADAPTER_ENABLED=true`) and is not exposed over HTTP or UI in v0.1.
+- **Persistence (v0.1):** One Relate directory store (`graph/`) per active case under `<dataDir>/cases/<caseId>/`, paired with retained source files, `manifest.json`, `audit.jsonl`, `findings.jsonl`, and verified directory-store backups. Portable `.rl` single-file export is supported via `GET /api/v1/cases/:caseId/export-rl`.
+- **Question answering:** Deterministic scored keyword routing (`matchQuestionIntent`) across **5 allowlisted, parameterized Cypher templates** (`ALLOWLISTED_INTENTS`). `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) provides deterministic claim-grounding verification and normalized injection-pattern filtering, exposed via opt-in `POST /api/v1/cases/:caseId/ai-synthesis` (`userOptIn: true` required) and the UI Grounded AI Synthesis card (zero external model calls).
 - **Packaging:** Runs as local Node.js/Vite development services in v0.1; a signed desktop wrapper (e.g., Tauri) remains a future evaluation.
 
 ### Repository structure (actual)
@@ -48,7 +48,8 @@ TraceCase/
         server.ts                  # /api/v1 routes, strict CORS, bodyLimit, onClose hook
         case-manager.ts            # Case dirs, findings.jsonl, audit.jsonl, backup/restore
         importer.ts                # CSV/JSON preview/commit, fileToken staging, SHA-256
-        ai-adapter.ts              # Opt-in library-only adapter (disabled by default)
+        ai-adapter.ts              # Opt-in grounded AI synthesis with prompt-injection defense
+        mcp-server.ts              # Standalone read-only stdio MCP server for AI coding agents
       test/
         server.test.ts
         ai-adapter.test.ts
@@ -125,7 +126,7 @@ flowchart LR
   5. `support_resolution_timeline`
 - Executes the corresponding parameterized Cypher template with `{ customerId }` bound as a parameter.
 - Builds an `EvidenceEnvelope` containing grounded `claims` (each carrying `evidenceRecordIds`), `paths`, `records`, `summary`, and explicit `limitations`. Unsupported questions return `{ supported: false, message }`; queries with zero matching rows return a no-evidence envelope.
-- `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) provides deterministic claim-grounding verification and normalized injection-pattern filtering behind `AI_ADAPTER_ENABLED=true`, and is currently library-only (not wired to an HTTP route).
+- `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) provides deterministic claim-grounding verification and normalized injection-pattern filtering across questions and source records behind `AI_ADAPTER_ENABLED=true` (or via opt-in on `POST /api/v1/cases/:caseId/ai-synthesis` and the UI Grounded AI Synthesis card).
 
 #### Relate (`packages/graph/src/relate-store.ts`)
 
@@ -226,6 +227,6 @@ Unrestricted Cypher endpoints (such as `POST /query`) are intentionally excluded
 
 ### ADR-003: No default hosted model
 
-**Decision:** Core v0.1 workflows run without any LLM or external API key. `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) is disabled by default (`AI_ADAPTER_ENABLED=true`) and not exposed over HTTP.  
+**Decision:** Core v0.1 workflows run without any external LLM or API key. `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) executes local deterministic synthesis, exposed via `POST /api/v1/cases/:caseId/ai-synthesis` strictly upon explicit per-request user opt-in (`userOptIn: true`) and UI card activation, filtering indirect prompt injections and verifying claims against Relate evidence records.  
 **Reason:** Keeps evidence assembly deterministic, offline-capable, and free of unintended outbound data transfers.  
-**Trade-off:** Summaries are template-based until an opt-in adapter UI/route with explicit per-request disclosure is wired.
+**Trade-off:** AI synthesis is deterministic and template-grounded in v0.1; connecting external or local LLMs remains a documented opt-in pilot feature.

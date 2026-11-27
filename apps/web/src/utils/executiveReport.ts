@@ -257,7 +257,7 @@ export function generateExecutiveHtmlReport(report: CaseExportEnvelope, caseName
     <!-- Executive Metrics -->
     <div class="metrics-grid">
       <div class="metric-box">
-        <div class="metric-value">$120,000</div>
+        <div class="metric-value">${report.annualRecurringRevenue ? `$${report.annualRecurringRevenue.toLocaleString('en-US')}` : 'Not Recorded'}</div>
         <div class="metric-label">ARR Impact Scoped</div>
       </div>
       <div class="metric-box">

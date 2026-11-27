@@ -82,6 +82,9 @@ export interface QueryExecutionResult {
   };
   summary: {
     elapsedMs: number;
+    parseMs?: number;
+    planMs?: number;
+    executeMs?: number;
     nodesCreated: number;
     relationshipsCreated: number;
   };
@@ -109,7 +112,11 @@ export class RelateStore {
     const isMemory = storePath === ':memory:';
     if (!isMemory) {
       if (!options.readOnly && !fs.existsSync(storePath)) {
-        fs.mkdirSync(storePath, { recursive: true });
+        if (storePath.endsWith('.rl')) {
+          fs.mkdirSync(path.dirname(storePath), { recursive: true });
+        } else {
+          fs.mkdirSync(storePath, { recursive: true });
+        }
       }
     }
 
@@ -186,6 +193,9 @@ export class RelateStore {
       },
       summary: {
         elapsedMs: summary.elapsedMs,
+        parseMs: summary.parseMs,
+        planMs: summary.planMs,
+        executeMs: summary.executeMs,
         nodesCreated: summary.counters.nodes_created,
         relationshipsCreated: summary.counters.relationships_created,
       },

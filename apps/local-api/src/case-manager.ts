@@ -52,7 +52,7 @@ export class CaseManager {
     }
   }
 
-  private sanitizeCaseId(caseId: string): string {
+  sanitizeCaseId(caseId: string): string {
     if (!/^[a-zA-Z0-9_-]+$/.test(caseId)) {
       throw new Error(
         `Invalid caseId format: "${caseId}". Only alphanumeric, hyphen, and underscore allowed.`,
@@ -144,16 +144,32 @@ export class CaseManager {
       try {
         const manifest: CaseManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
 
-        // Live customer count from graph (best-effort; falls back to 0)
+        // Live customer and record count from graph (best-effort; falls back to 0)
         let customerCount = 0;
+        let recordCount = 0;
         const graphDir = path.join(casesRoot, entry.name, 'graph');
         if (fs.existsSync(graphDir)) {
-          try {
-            const store = this.openCaseStore(manifest.caseId);
-            const r = store.query('MATCH (c:Customer) RETURN count(c) AS cnt');
-            customerCount = Number(r.rows[0]?.cnt || 0);
-          } catch {
-            /* non-fatal */
+          if (this.openStores.has(manifest.caseId)) {
+            try {
+              const store = this.openStores.get(manifest.caseId)!;
+              const r = store.query('MATCH (c:Customer) RETURN count(c) AS cnt');
+              customerCount = Number(r.rows[0]?.cnt || 0);
+              const rr = store.query('MATCH (r:SourceRecord) RETURN count(r) AS cnt');
+              recordCount = Number(rr.rows[0]?.cnt || 0);
+            } catch {
+              /* non-fatal */
+            }
+          } else {
+            try {
+              const store = RelateStore.open(graphDir, { readOnly: true });
+              const r = store.query('MATCH (c:Customer) RETURN count(c) AS cnt');
+              customerCount = Number(r.rows[0]?.cnt || 0);
+              const rr = store.query('MATCH (r:SourceRecord) RETURN count(r) AS cnt');
+              recordCount = Number(rr.rows[0]?.cnt || 0);
+              store.close();
+            } catch {
+              /* non-fatal */
+            }
           }
         }
 
@@ -165,7 +181,7 @@ export class CaseManager {
           updatedAt: manifest.updatedAt,
           customerCount,
           sourceFileCount: Object.keys(manifest.sources || {}).length,
-          recordCount: 0,
+          recordCount,
           status: 'active',
         });
       } catch {
@@ -213,6 +229,15 @@ export class CaseManager {
       }
     }
 
+    const sourcesList = Object.values(manifest.sources || {}).map((s) => ({
+      sourceFileId: s.sourceFileId,
+      filename: s.filename,
+      sha256: s.sha256,
+      sizeBytes: s.sizeBytes,
+      importedAt: s.importedAt,
+      mediaType: s.mediaType,
+    }));
+
     return {
       caseId: manifest.caseId,
       name: manifest.name,
@@ -225,6 +250,7 @@ export class CaseManager {
       // dataPath intentionally omitted — exposes host filesystem layout (SEC-7)
       isLocked,
       status: 'active',
+      sources: sourcesList,
     };
   }
 
@@ -481,9 +507,22 @@ export class CaseManager {
     const store = this.openCaseStore(safeId);
     store.checkpoint();
 
-    // Copy graph store and manifest into backup
+    // Copy graph store, manifest, sources, findings, and audit into backup
     fs.cpSync(this.getGraphDir(safeId), path.join(backupDir, 'graph'), { recursive: true });
     fs.copyFileSync(this.getManifestPath(safeId), path.join(backupDir, 'manifest.json'));
+
+    const sourcesDir = this.getSourcesDir(safeId);
+    if (fs.existsSync(sourcesDir)) {
+      fs.cpSync(sourcesDir, path.join(backupDir, 'sources'), { recursive: true });
+    }
+    const findingsPath = this.getFindingsPath(safeId);
+    if (fs.existsSync(findingsPath)) {
+      fs.copyFileSync(findingsPath, path.join(backupDir, 'findings.jsonl'));
+    }
+    const auditPath = this.getAuditPath(safeId);
+    if (fs.existsSync(auditPath)) {
+      fs.copyFileSync(auditPath, path.join(backupDir, 'audit.jsonl'));
+    }
 
     // REL-5: Verify by opening the BACKUP copy (not the live store) read-only
     let nodeCount = 0;
@@ -506,7 +545,7 @@ export class CaseManager {
 
     await this.logAudit(safeId, 'backup_case', { backupId, nodeCount, relationshipCount, verified });
 
-    return {
+    const summary: BackupSummary = {
       backupId,
       caseId: safeId,
       createdAt: new Date().toISOString(),
@@ -517,6 +556,49 @@ export class CaseManager {
       nodeCount,
       relationshipCount,
     };
+
+    fs.writeFileSync(path.join(backupDir, 'backup-meta.json'), JSON.stringify(summary, null, 2), 'utf-8');
+
+    return summary;
+  }
+
+  async listBackups(caseId: string): Promise<BackupSummary[]> {
+    const safeId = this.sanitizeCaseId(caseId);
+    const backupsRoot = path.join(this.dataDir, 'backups', safeId);
+    if (!fs.existsSync(backupsRoot)) {
+      return [];
+    }
+
+    const entries = fs.readdirSync(backupsRoot, { withFileTypes: true });
+    const summaries: BackupSummary[] = [];
+
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const metaPath = path.join(backupsRoot, entry.name, 'backup-meta.json');
+      if (fs.existsSync(metaPath)) {
+        try {
+          const meta: BackupSummary = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+          summaries.push(meta);
+          continue;
+        } catch {
+          /* fallback to directory inspection */
+        }
+      }
+
+      // Fallback if backup-meta.json not present
+      summaries.push({
+        backupId: entry.name,
+        caseId: safeId,
+        createdAt: new Date(fs.statSync(path.join(backupsRoot, entry.name)).mtime).toISOString(),
+        relateVersion: '1.2.0',
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        verified: fs.existsSync(path.join(backupsRoot, entry.name, 'graph')),
+        nodeCount: 0,
+        relationshipCount: 0,
+      });
+    }
+
+    return summaries.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
   async restoreBackup(caseId: string, backupId: string): Promise<RestoreResponse> {
@@ -545,6 +627,20 @@ export class CaseManager {
     // Restore graph and manifest
     fs.cpSync(path.join(backupDir, 'graph'), this.getGraphDir(safeId), { recursive: true });
     fs.copyFileSync(path.join(backupDir, 'manifest.json'), this.getManifestPath(safeId));
+
+    // Restore sources, findings, and audit if present in backup
+    const backupSourcesDir = path.join(backupDir, 'sources');
+    if (fs.existsSync(backupSourcesDir)) {
+      fs.cpSync(backupSourcesDir, this.getSourcesDir(safeId), { recursive: true });
+    }
+    const backupFindingsPath = path.join(backupDir, 'findings.jsonl');
+    if (fs.existsSync(backupFindingsPath)) {
+      fs.copyFileSync(backupFindingsPath, this.getFindingsPath(safeId));
+    }
+    const backupAuditPath = path.join(backupDir, 'audit.jsonl');
+    if (fs.existsSync(backupAuditPath)) {
+      fs.copyFileSync(backupAuditPath, this.getAuditPath(safeId));
+    }
 
     // Verify restored store
     const store = this.openCaseStore(safeId);

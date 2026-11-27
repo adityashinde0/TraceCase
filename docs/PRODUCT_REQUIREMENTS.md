@@ -87,17 +87,19 @@ An operator can move from “Why did this account leave?” to a reviewable expl
 - **v0.1 scope note:** Selecting `edited` attaches reviewer `userNotes` in the review modal rather than rewriting the generated `summary` string inline.
 - Displays qualitative status (`Evidence found` / no-evidence messages) with zero invented numeric confidence percentages.
 
-### FR-7: Export — **JSON implemented; PDF/HTML & redaction preview deferred**
+### FR-7: Export — **JSON & Executive HTML implemented; redaction preview deferred**
 
 - `GET /api/v1/cases/:caseId/export` exports a `CaseExportEnvelope` JSON report containing `exportedAt`, `exportedAtTimezone`, `caseId`, `caseName`, `findings`, `sources` (with SHA-256 digests when available), `auditCount`, and a non-causality / non-admissibility disclaimer.
-- **Deferred gaps:** Printable PDF/HTML export and an interactive export redaction preview UI remain planned.
+- `apps/web/src/utils/executiveReport.ts` generates a standalone, board-ready Executive HTML Report printable directly to PDF with XSS escaping and evidence-grounded ARR scoping.
+- `GET /api/v1/cases/:caseId/export-rl` exports a portable single-file Relate `.rl` bundle.
+- **Deferred gaps:** An interactive export redaction preview UI remains planned.
 
 ### FR-8: Privacy controls — **Implemented for local mode**
 
 - Default mode executes ingestion, querying, and answer assembly locally without outbound model calls.
-- `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) is disabled by default (`AI_ADAPTER_ENABLED=true` required) and not exposed via HTTP/UI in v0.1.
+- `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) executes local deterministic synthesis behind explicit per-request user opt-in (`POST /api/v1/cases/:caseId/ai-synthesis`, `userOptIn: true`) and UI card activation, filtering indirect prompt injections and verifying claims against Relate records.
 - Case deletion removes the case directory after explicit `DELETE <caseId>` confirmation.
-- **Browser note:** `apps/web/src/index.css` includes a Google Fonts `@import` for `Inter`; self-host fonts before claiming zero browser network requests in online browsers.
+- **Air-gapped font stack:** External Google Fonts `@import` has been removed in favor of a native, local system font stack in `apps/web/src/index.css` for 100% offline browser operation.
 
 ## 5. Quality requirements
 

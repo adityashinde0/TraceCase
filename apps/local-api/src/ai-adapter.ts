@@ -104,6 +104,24 @@ export class AiAdapter {
       }
     }
 
+    // Indirect prompt injection detection across untrusted ingested record texts
+    for (const record of envelope.records) {
+      if (record.text) {
+        const normText = normalizeForDetection(record.text);
+        for (const pattern of INJECTION_PATTERNS) {
+          if (pattern.test(normText)) {
+            return {
+              explanation:
+                'Request declined: evidence records contain adversarial prompt injection instructions.',
+              groundedClaimCount: 0,
+              isGrounded: false,
+              warnings: [`Indirect prompt injection blocked in record "${record.recordId}".`],
+            };
+          }
+        }
+      }
+    }
+
     if (envelope.records.length === 0) {
       return {
         explanation: `No documented evidence exists for customer in relation to question: "${envelope.question}". No claims can be grounded.`,

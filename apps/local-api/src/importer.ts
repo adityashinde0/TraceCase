@@ -26,46 +26,60 @@ const STAGED_TOKEN_TTL_MS = 10 * 60 * 1000;
 /** Allowed sourceFileId format for path-safe lookups */
 const SOURCE_FILE_ID_RE = /^file-[a-f0-9]{8}$|^file-demo-\d{3}$/;
 
-/** Safe CSV parser — handles quoted fields, escaped quotes, BOM, and uniform column counts */
+/** Safe RFC 4180 CSV parser — handles multiline quoted fields, escaped quotes, BOM, and uniform column counts */
 function parseCSV(text: string): Array<Record<string, unknown>> {
   // Strip BOM if present
   const cleaned = text.startsWith('\ufeff') ? text.slice(1) : text;
-  const lines = cleaned.split(/\r?\n/);
-  const nonEmpty = lines.filter((l) => l.trim().length > 0);
-  if (nonEmpty.length < 2) return [];
+  if (!cleaned.trim()) return [];
 
-  function splitCSVLine(line: string): string[] {
-    const values: string[] = [];
-    let current = '';
-    let inQuotes = false;
-    let i = 0;
-    while (i < line.length) {
-      const ch = line[i];
-      if (ch === '"') {
-        if (inQuotes && line[i + 1] === '"') {
-          // Escaped quote inside quoted field
-          current += '"';
-          i += 2;
-          continue;
-        }
-        inQuotes = !inQuotes;
-      } else if (ch === ',' && !inQuotes) {
-        values.push(current);
-        current = '';
-      } else {
-        current += ch;
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let currentVal = '';
+  let inQuotes = false;
+  let i = 0;
+
+  while (i < cleaned.length) {
+    const ch = cleaned[i];
+    if (ch === '"') {
+      if (inQuotes && cleaned[i + 1] === '"') {
+        currentVal += '"';
+        i += 2;
+        continue;
       }
-      i++;
+      inQuotes = !inQuotes;
+    } else if (ch === ',' && !inQuotes) {
+      currentRow.push(currentVal);
+      currentVal = '';
+    } else if ((ch === '\r' || ch === '\n') && !inQuotes) {
+      if (ch === '\r' && cleaned[i + 1] === '\n') {
+        i++;
+      }
+      currentRow.push(currentVal);
+      currentVal = '';
+      if (currentRow.length > 1 || (currentRow.length === 1 && currentRow[0].trim() !== '')) {
+        rows.push(currentRow);
+      }
+      currentRow = [];
+    } else {
+      currentVal += ch;
     }
-    values.push(current);
-    return values;
+    i++;
   }
 
-  const headers = splitCSVLine(nonEmpty[0]).map((h) => h.trim());
+  if (currentVal !== '' || currentRow.length > 0) {
+    currentRow.push(currentVal);
+    if (currentRow.length > 1 || (currentRow.length === 1 && currentRow[0].trim() !== '')) {
+      rows.push(currentRow);
+    }
+  }
+
+  if (rows.length < 2) return [];
+
+  const headers = rows[0].map((h) => h.trim());
   const records: Array<Record<string, unknown>> = [];
 
-  for (let i = 1; i < nonEmpty.length; i++) {
-    const values = splitCSVLine(nonEmpty[i]);
+  for (let r = 1; r < rows.length; r++) {
+    const values = rows[r];
     const record: Record<string, unknown> = {};
     for (let j = 0; j < headers.length; j++) {
       record[headers[j]] = values[j] !== undefined ? values[j].trim() : '';
@@ -267,8 +281,9 @@ export class Importer {
         relationshipsCreated += recRes.summary.relationshipsCreated;
 
         // If the record represents a complaint or issue, create normalized entity
-        if (item.complaint || item.category || item.summary) {
-          const compId = `comp-${sourceFileId}-${idx + 1}`;
+        let compId: string | null = null;
+        if (item.complaint || item.category || item.summary || item.text) {
+          compId = `comp-${sourceFileId}-${idx + 1}`;
           const summary = String(item.complaint || item.summary || text.slice(0, 100));
           const compRes = store.query(
             `MERGE (cp:Complaint {complaintId: $compId})
@@ -281,6 +296,84 @@ export class Importer {
           );
           entitiesCreated += compRes.summary.nodesCreated;
           relationshipsCreated += compRes.summary.relationshipsCreated;
+        }
+
+        // Schema-constrained entity extraction: ProductIssue
+        if (item.issueId || item.issueTitle || item.issue) {
+          const rawIssueId = String(item.issueId || item.issue || `tracker:ISSUE-${sourceFileId}-${idx + 1}`);
+          const issueId = rawIssueId.startsWith('tracker:') ? rawIssueId : `tracker:${rawIssueId}`;
+          const issueTitle = String(item.issueTitle || item.issueSummary || item.issue || `Issue ${issueId}`);
+          const issueStatus = String(item.issueStatus || item.status || 'open');
+
+          const issueRes = store.query(
+            `MERGE (iss:ProductIssue {issueId: $issueId})
+             ON CREATE SET iss.title = $issueTitle, iss.status = $issueStatus
+             WITH iss
+             MATCH (sr:SourceRecord {recordId: $recordId})
+             MERGE (iss)-[:DOCUMENTED_IN]->(sr)`,
+            { issueId, issueTitle, issueStatus, recordId },
+          );
+          entitiesCreated += issueRes.summary.nodesCreated;
+          relationshipsCreated += issueRes.summary.relationshipsCreated;
+
+          if (compId) {
+            const trackRes = store.query(
+              `MATCH (cp:Complaint {complaintId: $compId}), (iss:ProductIssue {issueId: $issueId})
+               MERGE (cp)-[:TRACKED_AS {linkMethod: 'imported', reviewStatus: 'proposed'}]->(iss)`,
+              { compId, issueId },
+            );
+            relationshipsCreated += trackRes.summary.relationshipsCreated;
+          }
+
+          // Schema-constrained entity extraction: Release
+          if (item.releaseVersion || item.version || item.release) {
+            const releaseVersion = String(item.releaseVersion || item.version || item.release);
+            const releasedAt = String(item.releasedAt || occurredAt);
+            const relRes = store.query(
+              `MERGE (rel:Release {version: $releaseVersion})
+               ON CREATE SET rel.releaseVersion = $releaseVersion, rel.releasedAt = $releasedAt
+               WITH rel
+               MATCH (iss:ProductIssue {issueId: $issueId})
+               MERGE (iss)-[:INTRODUCED_IN]->(rel)`,
+              { releaseVersion, releasedAt, issueId },
+            );
+            entitiesCreated += relRes.summary.nodesCreated;
+            relationshipsCreated += relRes.summary.relationshipsCreated;
+          }
+        }
+
+        // Schema-constrained entity extraction: SupportInteraction
+        if (item.interactionId || sourceType === 'support_message' || sourceType === 'support_ticket') {
+          const interactionId = String(item.interactionId || `interaction-${sourceFileId}-${idx + 1}`);
+          const interStatus = String(item.status || 'open');
+          const interRes = store.query(
+            `MERGE (si:SupportInteraction {interactionId: $interactionId})
+             ON CREATE SET si.interactionId = $interactionId, si.status = $interStatus, si.openedAt = $occurredAt
+             WITH si
+             MATCH (cust:Customer {customerId: $customerId}), (sr:SourceRecord {recordId: $recordId})
+             MERGE (cust)-[:HAD_INTERACTION]->(si)
+             MERGE (si)-[:SUPPORTED_BY]->(sr)`,
+            { interactionId, interStatus, occurredAt, customerId, recordId },
+          );
+          entitiesCreated += interRes.summary.nodesCreated;
+          relationshipsCreated += interRes.summary.relationshipsCreated;
+        }
+
+        // Schema-constrained entity extraction: ChurnEvent
+        if (item.churnEventId || item.churnOccurredAt || sourceType === 'churn_event') {
+          const churnEventId = String(item.churnEventId || `churn-${sourceFileId}-${idx + 1}`);
+          const churnOccurredAt = String(item.churnOccurredAt || occurredAt);
+          const statedReason = String(item.statedReason || item.reason || text.slice(0, 100));
+          const churnRes = store.query(
+            `MERGE (ch:ChurnEvent {churnEventId: $churnEventId})
+             ON CREATE SET ch.occurredAt = $churnOccurredAt, ch.statedReason = $statedReason
+             WITH ch
+             MATCH (cust:Customer {customerId: $customerId})
+             MERGE (cust)-[:EXPERIENCED]->(ch)`,
+            { churnEventId, churnOccurredAt, statedReason, customerId },
+          );
+          entitiesCreated += churnRes.summary.nodesCreated;
+          relationshipsCreated += churnRes.summary.relationshipsCreated;
         }
       }
 

@@ -95,18 +95,19 @@ Build and verify a thin, complete vertical slice before adding broad imports, AI
 
 - Implemented `GET /api/v1/cases/:caseId/export` returning `CaseExportEnvelope` JSON with review states, citations, source SHA-256 digests, local timezone, and non-causality / non-admissibility disclaimers.
 - Implemented verified directory-store backup (`POST /api/v1/cases/:caseId/backup`) and recovery-preserving restore (`POST /api/v1/cases/:caseId/restore`).
-- **Deferred items:** `.rl` CLI cloning export, printable PDF/HTML reports, and export redaction preview.
+- Implemented board-ready Executive HTML Report export (`apps/web/src/utils/executiveReport.ts`) with XSS protection and evidence-grounded dynamic ARR, plus portable Relate `.rl` single-file export (`GET /api/v1/cases/:caseId/export-rl`).
+- **Deferred items:** Export redaction preview UI and automated multi-tenant cloud sync.
 
 ### Done when
 
-- JSON export and directory-store backup/restore with read-only count verification pass `apps/local-api/test/server.test.ts`.
+- JSON export, printable executive HTML report, portable `.rl` export, and directory-store backup/restore with read-only count verification pass automated tests.
 
-## Milestone 7 — Optional AI adapter [VERIFIED — LIBRARY-ONLY]
+## Milestone 7 — Optional AI adapter [VERIFIED — LOCAL SYNTHESIS ROUTE & UI]
 
 ### Work
 
-- Implemented `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) disabled by default (`AI_ADAPTER_ENABLED=true` required), with normalized prompt-injection filtering and `evidenceRecordIds` grounding validation.
-- Remains library-only in v0.1 (no HTTP route or UI exposure yet).
+- Implemented `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) disabled by default (`AI_ADAPTER_ENABLED=true` required), with normalized prompt-injection filtering across questions and untrusted source records, and `evidenceRecordIds` grounding validation against Relate.
+- Exposed via opt-in `POST /api/v1/cases/:caseId/ai-synthesis` (`userOptIn: true` required) and interactive UI Grounded AI Synthesis card with deterministic local synthesis (zero external model calls).
 
 ### Done when
 

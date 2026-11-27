@@ -292,6 +292,12 @@ export function executeQuestionQuery(
         'Absence of evidence in the graph does not prove that issues did not occur outside imported sources.',
       ],
       generatedAt: now,
+      queryTelemetry: {
+        elapsedMs: queryResult.summary.elapsedMs,
+        parseMs: queryResult.summary.parseMs,
+        planMs: queryResult.summary.planMs,
+        executeMs: queryResult.summary.executeMs,
+      },
     };
   }
 
@@ -363,5 +369,11 @@ export function executeQuestionQuery(
       'Analysis is strictly scoped to imported and confirmed case sources.',
     ],
     generatedAt: now,
+    queryTelemetry: {
+      elapsedMs: queryResult.summary.elapsedMs,
+      parseMs: queryResult.summary.parseMs,
+      planMs: queryResult.summary.planMs,
+      executeMs: queryResult.summary.executeMs,
+    },
   };
 }

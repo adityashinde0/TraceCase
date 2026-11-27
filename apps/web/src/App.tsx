@@ -352,12 +352,27 @@ export function App() {
         setActiveCaseDetail(detail);
       }
       loadFindings(caseId);
+      loadBackups(caseId);
       // Auto-query primary question if opening Northstar demo case
       setTimeout(() => {
         handleAskQuestion('What documented issues preceded this account churn?');
       }, 50);
     } catch {
       enableOfflineDemo();
+    }
+  };
+
+  const loadBackups = async (caseId: string) => {
+    try {
+      const res = await fetch(`/api/v1/cases/${caseId}/backups`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.backups)) {
+          setBackups(data.backups);
+        }
+      }
+    } catch {
+      // Ignore network failure
     }
   };
 
@@ -1184,7 +1199,9 @@ export function App() {
                           Real-World Business Scenario · Enterprise Churn Post-Mortem
                         </div>
                         <h2 style={{ margin: '2px 0 0', fontSize: '1.05rem', fontWeight: 600, color: '#f8fafc' }}>
-                          Northstar Labs ($120k ARR) — Emergency Account Churn Review
+                          {activeCaseDetail?.caseId === 'case-alpha-seed' || activeCaseDetail?.name?.includes('Northstar') || !activeCaseDetail
+                            ? 'Northstar Labs ($120k ARR) — Emergency Account Churn Review'
+                            : `${activeCaseDetail.name} — Evidence Review`}
                         </h2>
                       </div>
                     </div>
@@ -1716,7 +1733,14 @@ export function App() {
                     </pre>
 
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px', fontSize: '0.68rem', color: '#64748b' }}>
-                      <span>Target: @relate/relate@1.2.0 (Embedded koffi FFI)</span>
+                      <span>
+                        Target: @relate/relate@1.2.0 (koffi FFI)
+                        {envelope?.queryTelemetry?.parseMs !== undefined && (
+                          <span style={{ color: '#38bdf8', marginLeft: '6px' }}>
+                            [parse: {envelope.queryTelemetry.parseMs}ms · plan: {envelope.queryTelemetry.planMs}ms · exec: {envelope.queryTelemetry.executeMs}ms]
+                          </span>
+                        )}
+                      </span>
                       <span style={{ color: '#4ade80' }}>✓ Parameterized &amp; Safe</span>
                     </div>
                   </div>
@@ -2056,9 +2080,46 @@ export function App() {
                   {digestStatus}
                 </div>
               )}
-              <button className="btn-secondary" onClick={() => handleVerifyDigest('file-demo-001')}>
-                Verify Demo Source File (file-demo-001)
-              </button>
+
+              {activeCaseDetail?.sources && activeCaseDetail.sources.length > 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
+                  {activeCaseDetail.sources.map((src) => (
+                    <div
+                      key={src.sourceFileId}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '12px 14px',
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '8px',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: '0.88rem', color: '#0f172a' }}>
+                          📄 {src.filename} <code style={{ fontSize: '0.78rem', color: '#64748b' }}>({src.sourceFileId})</code>
+                        </div>
+                        <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: '3px', fontFamily: 'monospace' }}>
+                          SHA-256: {src.sha256 ? `${src.sha256.slice(0, 16)}...` : 'Not computed'} · {(src.sizeBytes / 1024).toFixed(1)} KB
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ fontSize: '0.8rem', padding: '6px 12px' }}
+                        onClick={() => handleVerifyDigest(src.sourceFileId)}
+                      >
+                        Verify Digest
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <button className="btn-secondary" onClick={() => handleVerifyDigest('file-demo-001')}>
+                  Verify Demo Source File (file-demo-001)
+                </button>
+              )}
             </div>
           </div>
         )}

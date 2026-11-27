@@ -94,7 +94,7 @@ This path is surfaced visually in our interactive SVG graph renderer (`RelateGra
 ---
 
 ### 6. Accomplishments That We're Proud Of
-- **16 Automated Tests Passing:** Full test suite covering schema idempotence, Relate store restart persistence, single-writer lock errors, query execution, import verification, and prompt-injection defense.
+- **22 Automated Tests Passing:** Full test suite covering schema idempotence, Relate store restart persistence, single-writer lock errors, query execution, RFC 4180 multiline CSV import verification, portable `.rl` export, SHA-256 byte digest integrity, offline font stacks, dynamic ARR formatting, and prompt-injection defense.
 - **Inspectable Relate Store for Judges:** Included a pre-seeded synthetic Relate store (`data/cases/case-alpha-seed/graph/`) directly in the repository containing Parquet node/relationship tables and WAL logs for immediate inspection.
 - **Complete End-to-End Vertical Slice:** From raw CSV/JSON drop to Relate graph ingestion, allowlisted Cypher querying, interactive graph rendering, human review disposition, and structured export.
 

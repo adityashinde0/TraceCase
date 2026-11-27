@@ -377,6 +377,8 @@ export const DEMO_CYPHER_TEMPLATES: Record<string, string> = {
       -[link:TRACKED_AS]->(issue:ProductIssue)
 MATCH (complaint)-[:SUPPORTED_BY]->(source:SourceRecord)
 OPTIONAL MATCH (c)-[:EXPERIENCED]->(churn:ChurnEvent)
+WITH c, complaint, link, issue, source, churn
+WHERE churn.occurredAt IS NULL OR complaint.observedAt IS NULL OR complaint.observedAt <= churn.occurredAt
 RETURN c.customerId, complaint.summary, source.recordId, issue.issueId, churn.occurredAt
 ORDER BY source.occurredAt ASC`,
   unresolved_complaint_timeline: `MATCH (c:Customer {customerId: $customerId})-[:RAISED]->(complaint:Complaint)

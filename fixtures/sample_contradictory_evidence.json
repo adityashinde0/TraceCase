@@ -1,0 +1,26 @@
+[
+  {
+    "recordId": "support:ticket-9901",
+    "sourceType": "support_ticket",
+    "occurredAt": "2026-09-10T10:15:00Z",
+    "text": "Client logged high-priority ticket: analytics report exports fail with HTTP 504 gateway timeout on large tenant accounts.",
+    "ticketNumber": "TK-9901",
+    "status": "closed",
+    "complaint": "Analytics export timeouts on large datasets",
+    "issueId": "tracker:ISSUE-402",
+    "issueTitle": "PDF/CSV report generator worker OOM",
+    "releaseVersion": "v2.4.0",
+    "customerId": "crm:acct-contradictory-01"
+  },
+  {
+    "recordId": "crm:renewal-call-404",
+    "sourceType": "crm_note",
+    "occurredAt": "2026-09-28T16:00:00Z",
+    "text": "Executive sponsor debrief: Northstar parent holding company decided to consolidate all SaaS analytics under global enterprise contract. Churn was driven strictly by budget consolidation following Q3 corporate restructuring, explicitly not caused by product defects or ticket resolution times.",
+    "status": "verified_account_note",
+    "customerId": "crm:acct-contradictory-01",
+    "churnEventId": "churn:event-9901",
+    "churnOccurredAt": "2026-10-01T00:00:00Z",
+    "statedReason": "Corporate budget consolidation under parent company global contract"
+  }
+]

@@ -9,12 +9,12 @@
     <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6.svg" alt="TypeScript 5.7" />
     <a href="https://github.com/relatedb/relate"><img src="https://img.shields.io/badge/Relate-1.2.0-0f172a.svg" alt="Relate 1.2.0" /></a>
     <img src="https://img.shields.io/badge/Status-v0.1_Local--First-065f46.svg" alt="Status: v0.1 Local-First" />
-    <img src="https://img.shields.io/badge/Tests-16_Passing-047857.svg" alt="16 Passing Tests" />
-    <a href="https://youtu.be/YOUR_VIDEO_ID"><img src="https://img.shields.io/badge/Demo-▶_Watch_2--min_video-FF0000?logo=youtube" alt="Demo Video" /></a>
+    <img src="https://img.shields.io/badge/Tests-Passing-047857.svg" alt="Passing Tests" />
+    <a href="#guided-walkthrough"><img src="https://img.shields.io/badge/Demo-▶_60s_Guided_Tour-0284c7" alt="Demo Walkthrough" /></a>
   </p>
 
   <p>
-    <a href="#demo-video">Demo Video</a> ·
+    <a href="#interactive-walkthrough">Interactive Tour</a> ·
     <a href="#why-tracecase">Why TraceCase</a> ·
     <a href="#architecture-and-graph-schema">Architecture</a> ·
     <a href="#quick-start">Quick Start</a> ·
@@ -38,13 +38,13 @@ TraceCase is a **local-first, evidence-linked customer churn investigation works
 
 ---
 
-## Demo Video
+## Interactive Walkthrough
 
-▶ **[Watch the 2-minute walkthrough on YouTube](https://youtu.be/YOUR_VIDEO_ID)**
+TraceCase includes an interactive **60-Second Guided Investigation Tour** and visual hotspot diorama built directly into the UI:
 
-> Replace `YOUR_VIDEO_ID` with your actual YouTube/Loom/Vimeo URL before submitting to Devpost.
-
-The demo shows: opening the Northstar Labs case, running an evidence query, inspecting the Relate graph paths in the visual graph view, reviewing a proposed finding, and exporting a case summary.
+1. **Hotspot Diorama (`Overview`):** Explores the 4 core pillars—Relate Graph Engine, Provenance Ledger, Query Inspector, and Human Review Dispositions.
+2. **60-Second Guided Investigation (`Investigation`):** Step-by-step walkthrough covering allowlisted queries, SVG graph inspection, citation drawer lookup, and human disposition persistence.
+3. **Executive HTML Report (`Exports`):** Generates a board-ready executive report printable to PDF with dynamic ARR scoped strictly to recorded graph evidence.
 
 ---
 
@@ -177,7 +177,7 @@ npm run dev
 | :--- | :--- | :--- |
 | `HOST` | `127.0.0.1` | Loopback binding in [`apps/local-api/src/index.ts`](apps/local-api/src/index.ts); CORS allows only `localhost`/`127.0.0.1` on ports `5173` and `4000`. |
 | `PORT` | `4000` | HTTP API port; [`apps/web/vite.config.ts`](apps/web/vite.config.ts) proxies `/api` to `http://127.0.0.1:4000`. |
-| `AI_ADAPTER_ENABLED` | Unset (`false`) | Keeps [`AiAdapter`](apps/local-api/src/ai-adapter.ts) disabled; library-only in v0.1 (not exposed via HTTP routes or UI). |
+| `AI_ADAPTER_ENABLED` | Unset (`false`) | Keeps [`AiAdapter`](apps/local-api/src/ai-adapter.ts) disabled by default. When enabled (or via explicit user opt-in on `POST /api/v1/cases/:caseId/ai-synthesis`), executes deterministic claim-grounding verification against Relate records and filters indirect prompt injection. |
 | Default `dataDir` | `path.join(process.cwd(), 'data')` | Under `npm run dev:api` (workspace cwd = `apps/local-api`), cases are stored in `apps/local-api/data/cases/<caseId>/`. Running `node apps/local-api/dist/index.js` from the repo root stores cases in `./data/cases/<caseId>/`. |
 
 ---
@@ -241,29 +241,42 @@ All query execution binds `{ customerId: $customerId }` as a Cypher parameter; f
 | `support_resolution_timeline` | Support interactions & escalation status | Queries `(Customer)-[:HAD_INTERACTION]->(SupportInteraction)`; unseeded in the default demo (returns 0 rows until imported) |
 
 <details>
-<summary>Local HTTP API (17 routes under <code>/api/v1</code>) &amp; On-Disk Storage Layout</summary>
+<summary>Local HTTP API (20 routes under <code>/api/v1</code>) &amp; On-Disk Storage Layout</summary>
 
 #### Implemented `/api/v1` Endpoints (`apps/local-api/src/server.ts`)
 
 | Group | Method & Path | Purpose |
 | :--- | :--- | :--- |
 | **Health** | `GET /api/v1/health` | Service status, version (`0.1.0`), `relateVersion` (`1.2.0`), uptime |
-| **Cases** | `GET /api/v1/cases` | List local cases (auto-seeds `case-alpha` if empty) |
+| **Cases** | `GET /api/v1/cases` | List local cases (reads counts lazily; auto-seeds `case-alpha` if empty) |
 | **Cases** | `POST /api/v1/cases` | Create a new case (`caseId` validated against `^[a-zA-Z0-9_-]+$`) |
-| **Cases** | `GET /api/v1/cases/:caseId` | Read `CaseDetail` (omits host `dataPath`; returns `423 STORE_LOCKED` on lock contention) |
+| **Cases** | `GET /api/v1/cases/:caseId` | Read `CaseDetail` with ingested `sources[]` (omits host `dataPath`; returns `423 STORE_LOCKED` on lock contention) |
 | **Cases** | `DELETE /api/v1/cases/:caseId` | Delete case directory after exact `confirmation: "DELETE <caseId>"` |
 | **Cases** | `POST /api/v1/cases/:caseId/demo-seed` | Idempotently seed synthetic Northstar Labs case and `sources/file-demo-001` |
 | **Cases** | `GET /api/v1/cases/:caseId/audit` | Read case `audit.jsonl` entries |
-| **Import** | `POST /api/v1/cases/:caseId/imports/preview` | Validate CSV/JSON (`<= 10 MB`), check duplicate SHA-256 digests, issue 10-min `fileToken` |
-| **Import** | `POST /api/v1/cases/:caseId/imports/commit` | Retain raw bytes on disk and commit staged records transactionally into Relate |
+| **Import** | `POST /api/v1/cases/:caseId/imports/preview` | Validate CSV/JSON (`<= 10 MB`) with RFC 4180 multiline support, check duplicate SHA-256 digests, issue 10-min `fileToken` |
+| **Import** | `POST /api/v1/cases/:caseId/imports/commit` | Retain raw bytes on disk and commit staged records transactionally with schema extraction (`ProductIssue`, `Release`, `SupportInteraction`, `ChurnEvent`) |
 | **Import** | `POST /api/v1/cases/:caseId/imports/:sourceFileId/verify-digest` | Recompute SHA-256 of retained source bytes vs. `manifest.json` |
-| **Query** | `POST /api/v1/cases/:caseId/questions` | Match/run allowlisted intent (`$customerId`), persist finding to `findings.jsonl` |
+| **Query** | `POST /api/v1/cases/:caseId/questions` | Match/run allowlisted intent (`$customerId`), return queryTelemetry (`parseMs`, `planMs`, `executeMs`), persist finding to `findings.jsonl` |
 | **Query** | `GET /api/v1/cases/:caseId/records/:recordId` | Fetch `SourceRecord` + `SourceFile` metadata (or linked graph entity fallback) |
+| **AI** | `POST /api/v1/cases/:caseId/ai-synthesis` | Opt-in grounded AI synthesis checking citations against Relate records and filtering indirect injection |
 | **Review** | `POST /api/v1/cases/:caseId/findings/:findingId/review` | Persist disposition (`proposed`, `accepted`, `edited`, `rejected`) + `userNotes` |
 | **Review** | `GET /api/v1/cases/:caseId/findings` | List persisted case findings from `findings.jsonl` |
-| **Export** | `GET /api/v1/cases/:caseId/export` | Return `CaseExportEnvelope` JSON with source digests, timezone, and disclaimers |
-| **Ops** | `POST /api/v1/cases/:caseId/backup` | Checkpoint store, copy `graph/` + `manifest.json`, and verify copy read-only |
-| **Ops** | `POST /api/v1/cases/:caseId/restore` | Snapshot current case into `recovery/` and restore from a verified backup |
+| **Export** | `GET /api/v1/cases/:caseId/export` | Return `CaseExportEnvelope` JSON with source digests, dynamic ARR, timezone, and disclaimers |
+| **Export** | `GET /api/v1/cases/:caseId/export-rl` | Export standalone portable Relate `.rl` single-file graph bundle |
+| **Ops** | `POST /api/v1/cases/:caseId/backup` | Checkpoint store, copy `graph/`, `manifest.json`, `sources/`, `findings.jsonl`, `audit.jsonl`, and verify copy read-only |
+| **Ops** | `GET /api/v1/cases/:caseId/backups` | List all verified backups for a case with timestamps and entity counts |
+| **Ops** | `POST /api/v1/cases/:caseId/restore` | Snapshot current case into `recovery/` and restore full state from a verified backup |
+
+#### Model Context Protocol (MCP) Read-Only Bridge
+
+TraceCase provides a standalone read-only MCP stdio server for local AI coding agents (Claude Code, Cursor, Windsurf):
+
+```bash
+npm run mcp --workspace=@tracecase/local-api
+```
+
+Exposes `list_cases`, `get_case_detail`, `ask_allowlisted_question`, and `verify_source_digest` in `{ readOnly: true }` mode with zero write access and zero network egress.
 
 #### On-Disk Case Storage Layout
 

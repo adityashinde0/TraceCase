@@ -77,10 +77,8 @@ export function RelateGraph({
     const churnRecord = envelope.records.find(
       (r) => r.sourceType === 'churn_event' || r.recordId.includes('cancel') || r.recordId.includes('churn'),
     );
-    const includeChurn =
-      Boolean(churnRecord) ||
-      (envelope.intent === 'documented_issues_before_churn' && envelope.records.length > 0);
-    const churnId = churnRecord?.recordId || 'crm:cancel-021';
+    const includeChurn = Boolean(churnRecord);
+    const churnId = churnRecord?.recordId || '';
 
     // Layout inside 440x256 viewBox with generous right margin so nodes never touch top-right toolbar
     const builtNodes: GraphNode[] = [];
@@ -137,7 +135,7 @@ export function RelateGraph({
       nodeMap.set(issId, node);
     });
 
-    if (includeChurn) {
+    if (includeChurn && churnId) {
       const churnNode: GraphNode = {
         id: churnId,
         label: 'Churn Event',

@@ -16,7 +16,7 @@ This document records both the security baseline and what is actually implemente
 - **Source files:** user-provided CSV/JSON exports stored under `<dataDir>/cases/<caseId>/sources/`. May contain confidential business or personal data.
 - **Normalized records & graph data:** `SourceRecord`, `Complaint`, `ProductIssue`, `Customer`, and `ChurnEvent` properties stored in the Relate directory store (`graph/`).
 - **Findings & audit events:** `findings.jsonl` stores `EvidenceEnvelope`s and `userNotes`; `audit.jsonl` records action metadata (`eventId`, `caseId`, `timestamp`, `action`, summary IDs) without full source text.
-- **Optional model content:** `AiAdapter` is disabled by default (`AI_ADAPTER_ENABLED=true` required) and is not exposed via HTTP or UI in v0.1.
+- **Optional model content:** `AiAdapter` executes local deterministic synthesis behind explicit user opt-in on `POST /api/v1/cases/:caseId/ai-synthesis` (`userOptIn: true`) and UI card activation, with zero external model calls or telemetry.
 
 ### Minimization requirements
 
@@ -35,7 +35,7 @@ This document records both the security baseline and what is actually implemente
 | **Import limits & staging** | Enforce size limits, safe filenames, and server-issued file tokens | **Implemented** (`server.ts` `10 MB` `bodyLimit`; `importer.ts` `10 MB` buffer check, `fileToken` 10-min TTL, regex `sourceFileId`, sanitized filenames) | Additional format adapters require separate parser hardening |
 | **Path traversal & host-path hiding** | Validate IDs and avoid leaking host filesystem paths to UI | **Implemented** (`caseId` regex `^[a-zA-Z0-9_-]+$`, `backupId` regex `^backup-\d+$`, `sourceFileId` regex; `dataPath`/`backupPath` omitted from API payloads) | — |
 | **Audit logging** | Metadata-only audit log with size management; not tamper-proof | **Implemented** (`audit.jsonl` rotated at `5 MB`; logs IDs/actions, not raw file contents) | Local JSONL files remain editable by local OS user |
-| **AI / outbound egress** | External AI and telemetry disabled by default | **Implemented** (`AiAdapter` disabled unless `AI_ADAPTER_ENABLED=true`; no HTTP route/telemetry) | **Browser note:** `apps/web/src/index.css` line 6 imports Google Fonts (`fonts.googleapis.com`); bundle fonts locally for strict offline/air-gapped browser builds |
+| **AI / outbound egress** | External AI and telemetry disabled by default | **Implemented** (`AiAdapter` runs local deterministic synthesis with zero external API calls; requires explicit `userOptIn: true`) | **Air-gapped font stack:** `apps/web/src/index.css` uses a local system font stack (no Google Fonts `@import`) for 100% offline browser operation |
 | **File integrity (SHA-256)** | Compute over exact bytes at import; compare on re-check without claiming authenticity | **Implemented** (`Importer.commit`, `Importer.verifyDigest`, `CaseManager.seedDemo`; offline `demoData.ts` sets `sha256: null`) | — |
 | **Export redaction preview** | Preview redacted exports before download | **Planned / Not implemented** | Current `GET /export` outputs full findings/sources JSON |
 | **Team pilot auth & encryption** | User auth, RBAC, tenant isolation, encryption at rest | **Planned / Not implemented** | Rely on OS full-disk encryption for local use |
@@ -60,12 +60,12 @@ Relate (`@relate/relate@1.2.0`) is an embedded, single-machine engine with one w
 | Threat | Example | v0.1 Mitigation / Remaining Requirement |
 |---|---|---|
 | Malicious import | Oversized or malformed JSON/CSV | `10 MB` cap, structured parse error handling, `fileToken` TTL |
-| Prompt injection in source | Imported text attempts instruction override | No LLM by default; `AiAdapter` regex filter + citation check (library-only) |
+| Prompt injection in source | Imported text attempts instruction override | No LLM by default; `AiAdapter` regex filter across questions and source records + Relate citation check (`POST /ai-synthesis` opt-in) |
 | Local web attack | Malicious tab calls `127.0.0.1:4000` | Loopback bind, strict CORS (`5173`/`4000`), `DELETE <caseId>` confirmation; **add CSRF token before pilot** |
 | Cypher injection | Question text alters query syntax | Keyword classification to 5 allowlisted templates; bound `$customerId` |
 | Evidence mismatch | Unverified claim presented as fact | Claims carry `evidenceRecordIds` from Relate rows; human review status required |
 | Local device loss | Laptop stolen or shared | Recommend OS full-disk encryption & least-privilege OS account |
-| Browser asset egress | External font CDN fetch | Replace `@import` Google Fonts in `apps/web/src/index.css` with self-hosted font for air-gapped use |
+| Browser asset egress | External font CDN fetch | Resolved in v0.1: Offline system UI font stack in `apps/web/src/index.css` with zero Google Fonts network requests |
 | False causal claim | Timeline framed as causation | Explicit non-causality disclaimers in `EvidenceEnvelope` and `CaseExportEnvelope` |
 
 ## 7. Privacy UX requirements (notes on v0.1 copy)

@@ -23,8 +23,13 @@ export function initializeSchema(store: RelateStore): void {
     } catch (err: unknown) {
       // Ignore if constraint already exists or not supported
       const message = err instanceof Error ? err.message : String(err);
-      if (!message.includes('already exists') && !message.includes('EquivalentSchemaRuleAlreadyExists')) {
-        // Log or rethrow unexpected error
+      if (
+        !message.includes('already exists') &&
+        !message.includes('EquivalentSchemaRuleAlreadyExists') &&
+        !message.includes('ConstraintAlreadyExists')
+      ) {
+        // Log unexpected constraint warning rather than silently dropping
+        console.warn(`[schema] Unexpected constraint warning for "${statement}": ${message}`);
       }
     }
   }

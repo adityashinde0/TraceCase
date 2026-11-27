@@ -31,9 +31,19 @@ export interface CreateCaseRequest {
   caseId?: string;
 }
 
+export interface SourceFileSummary {
+  sourceFileId: string;
+  filename: string;
+  sha256: string | null;
+  sizeBytes: number;
+  importedAt: string;
+  mediaType: string;
+}
+
 export interface CaseDetail extends CaseSummary {
   /** dataPath intentionally omitted from API responses to avoid leaking host paths */
   isLocked: boolean;
+  sources?: SourceFileSummary[];
 }
 
 // Domain Entities from Data Model
@@ -94,6 +104,13 @@ export interface Claim {
   evidenceRecordIds: string[];
 }
 
+export interface QueryTelemetry {
+  elapsedMs: number;
+  parseMs?: number;
+  planMs?: number;
+  executeMs?: number;
+}
+
 export interface EvidenceEnvelope {
   findingId: string;
   status: FindingStatus;
@@ -107,6 +124,7 @@ export interface EvidenceEnvelope {
   generatedAt: string;
   reviewedAt?: string;
   userNotes?: string;
+  queryTelemetry?: QueryTelemetry;
 }
 
 // Questions and Intents
@@ -136,6 +154,7 @@ export interface QuestionResponse {
   cypher?: string;
   params?: Record<string, unknown>;
   executionMs?: number;
+  queryTelemetry?: QueryTelemetry;
 }
 
 // Import Preview & Commit
@@ -184,6 +203,7 @@ export interface AuditLogEntry {
     | 'seed_demo'
     | 'import_file'
     | 'ask_question'
+    | 'ai_synthesis'
     | 'review_finding'
     | 'export_report'
     | 'backup_case'
@@ -200,6 +220,8 @@ export interface CaseExportEnvelope {
   schemaVersion: number;
   exportedAt: string;
   exportedAtTimezone: string;
+  annualRecurringRevenue?: number | null;
+  currency?: string;
   findings: EvidenceEnvelope[];
   sources: SourceFile[];
   auditCount: number;
