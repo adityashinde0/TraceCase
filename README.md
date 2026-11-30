@@ -1,40 +1,51 @@
 <div align="center">
-  <img src="apps/web/public/tracecase-logo.svg" alt="TraceCase logo" width="64" height="64" />
-  <h1>TraceCase</h1>
+  <a href="https://github.com/adityashinde0/TraceCase">
+    <img src="apps/web/public/tracecase-logo.svg" alt="TraceCase Logo" width="80" height="80" />
+  </a>
+  
+  <br />
+  
+  # TraceCase
+  
   <p><strong>Evidence-Linked Customer Churn Investigations Powered by Connected Graph Context</strong></p>
 
   <p>
-    <a href="https://youtu.be/cHcNAg-_QQU"><img src="https://img.shields.io/badge/Demo_Video-Watch_Walkthrough-FF0000?style=flat-square&logo=youtube&logoColor=white" alt="Demo Video" /></a>
-    <a href="https://github.com/relatedb/relate"><img src="https://img.shields.io/badge/Graph_Store-Relate_1.2.0-0B5CFF?style=flat-square&logo=neo4j&logoColor=white" alt="Relate 1.2.0" /></a>
-    <img src="https://img.shields.io/badge/Architecture-Local--First_127.0.0.1-10B981?style=flat-square" alt="Local First" />
-    <img src="https://img.shields.io/badge/Tests-23%2F23_Passing-059669?style=flat-square" alt="Tests 23/23 Passing" />
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-125580?style=flat-square" alt="License: Apache-2.0" /></a>
-    <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.7" />
-    <img src="https://img.shields.io/badge/Fastify-5.2-000000?style=flat-square&logo=fastify&logoColor=white" alt="Fastify 5.2" />
-    <img src="https://img.shields.io/badge/React-18.3-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 18.3" />
+    <a href="https://youtu.be/cHcNAg-_QQU"><img src="https://img.shields.io/badge/Demo_Video-Watch_Walkthrough-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Demo Video" /></a>
+    <a href="https://github.com/relatedb/relate"><img src="https://img.shields.io/badge/Graph_Store-Relate_1.2.0-0B5CFF?style=for-the-badge&logo=neo4j&logoColor=white" alt="Relate 1.2.0" /></a>
+    <img src="https://img.shields.io/badge/Architecture-Local--First_127.0.0.1-10B981?style=for-the-badge" alt="Local First" />
+    <img src="https://img.shields.io/badge/Tests-23%2F23_Passing-059669?style=for-the-badge" alt="Tests 23/23 Passing" />
   </p>
 
   <p>
-    <a href="https://youtu.be/cHcNAg-_QQU">▶ Watch Demo Video</a> ·
-    <a href="#overview">Overview</a> ·
-    <a href="#the-problem-speculative-churn-analysis">The Problem</a> ·
-    <a href="#core-capabilities">Capabilities</a> ·
-    <a href="#architecture--graph-model">Architecture</a> ·
-    <a href="#grounded-ai-synthesis--defense">Defensive AI</a> ·
-    <a href="#quick-start">Quick Start</a> ·
-    <a href="#allowlisted-cypher-query-catalog">Query Catalog</a> ·
-    <a href="#api-reference">API</a> ·
-    <a href="#documentation">Docs</a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square" alt="License: Apache-2.0" /></a>
+    <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6.svg?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.7" />
+    <img src="https://img.shields.io/badge/Fastify-5.2-000000.svg?style=flat-square&logo=fastify&logoColor=white" alt="Fastify 5.2" />
+    <img src="https://img.shields.io/badge/React-18.3-61DAFB.svg?style=flat-square&logo=react&logoColor=black" alt="React 18.3" />
+    <img src="https://img.shields.io/badge/Vite-6.1-646CFF.svg?style=flat-square&logo=vite&logoColor=white" alt="Vite 6.1" />
+  </p>
+
+  <br />
+
+  <p>
+    <a href="#-executive-summary">Executive Summary</a> •
+    <a href="#-workflow-comparison">Workflow Comparison</a> •
+    <a href="#-the-120000-arr-churn-autopsy">Case Study</a> •
+    <a href="#-core-architecture--graph-model">Architecture</a> •
+    <a href="#-grounded-ai-synthesis--defense">Defensive AI</a> •
+    <a href="#-quick-start">Quick Start</a> •
+    <a href="#-allowlisted-cypher-query-catalog">Cypher Catalog</a> •
+    <a href="#-api-reference">API</a> •
+    <a href="#-documentation">Docs</a>
   </p>
 </div>
 
 ---
 
-## Overview
+## 📌 Executive Summary
 
-When an enterprise customer churns, the root causes are scattered across CRM notes, Zendesk tickets, Jira defects, and release changelogs. Traditional post-mortems rely on ungrounded generative summaries that hallucinate plausible excuses or spreadsheet lookups that lose temporal sequence.
+When a major enterprise account cancels, the underlying factors are fragmented across Zendesk support threads, Jira defect trackers, deployment logs, and CRM account records. Traditional churn post-mortems rely on ungrounded summaries that hallucinate plausible rationales or spreadsheets that erase temporal order.
 
-**TraceCase** is an open-source, local-first investigation platform built on an embedded **Relate** (`@relate/relate@1.2.0`) graph database. It connects support messages, customer complaints, engineering defects, and cancellation records into a verifiable graph ledger—delivering citation-grounded `EvidenceEnvelope` answers, inspectable graph paths, and human-in-the-loop review.
+**TraceCase** is an open-source, local-first investigation platform built on an embedded **Relate** (`@relate/relate@1.2.0`) graph database. It ingests disconnected support and product records, anchors them to an immutable cryptographic ledger, and traverses multi-hop graph relationships to answer post-mortem questions with citation-grounded `EvidenceEnvelope` responses and human review workflows.
 
 ```mermaid
 flowchart LR
@@ -52,56 +63,54 @@ flowchart LR
     CHURN["🛑 Churn Event<br/><b>Cancelled $120k ARR</b><br/><code>crm:cancel-021</code>"]:::churn
     REC["📄 Source Record<br/><b>Raw Ticket &amp; Hash</b><br/><code>support:msg-318</code><br/><i>SHA-256 Verified</i>"]:::evidence
 
-    CUST -->|"RAISED (2026-10-04)"| COMP
+    CUST -->|"RAISED"| COMP
     COMP -->|"TRACKED_AS"| DEFECT
     DEFECT -->|"INTRODUCED_IN"| REL
     COMP -->|"SUPPORTED_BY"| REC
-    CUST -->|"EXPERIENCED (2026-11-02)"| CHURN
-
-    click COMP "#-the-120000-arr-churn-autopsy" "Inspect Northstar case"
+    CUST -->|"EXPERIENCED"| CHURN
 ```
 
 <p align="center">
-  <img src="apps/web/public/hero-diorama.png" alt="TraceCase evidence graph connecting customer, complaint, product defect, cancellation event, and SHA-256 byte-integrity lock" width="620" />
+  <img src="apps/web/public/hero-diorama.png" alt="TraceCase Synthetic Evidence Graph Illustration" width="620" />
   <br />
-  <em>Synthetic investigation diorama: Visualizing the complete multi-hop causal chain prior to cancellation.</em>
+  <em>Synthetic investigation workspace: Connecting accounts, tickets, defect tracking, and cancellation events.</em>
 </p>
 
 ---
 
-## At a Glance: Traditional Post-Mortem vs. TraceCase
+## ⚖️ Workflow Comparison
 
 ```mermaid
 flowchart TD
-    subgraph Traditional["❌ Traditional Speculative Post-Mortem (~4.5 Hours)"]
+    subgraph Traditional["❌ Conventional Churn Post-Mortem (~4.5 Hours)"]
         direction TB
-        T1["Zendesk Tickets"] --> T4["Copy-Pasted Notes &amp; Spreadsheets"]
-        T2["Jira Tickets"] --> T4
-        T3["CRM Accounts"] --> T4
-        T4 --> T5["Ungrounded LLM Summary<br/><i>(Hallucinated Causation, Zero Citations, Unverified Bytes)</i>"]
+        T1["Zendesk Tickets"] --> T4["Manual Spreadsheets &amp; Copy-Pasted Notes"]
+        T2["Jira Defect Backlog"] --> T4
+        T3["CRM Account Records"] --> T4
+        T4 --> T5["Ungrounded Generative Summary<br/><i>(Hallucinated Causation · Unverified Excerpts · Zero Citations)</i>"]
     end
 
     subgraph TraceCaseFlow["✅ TraceCase with Relate Graph (&lt; 50 Milliseconds)"]
         direction TB
         G1["Ingested CSV / JSON"] --> G2["SHA-256 Cryptographic Lock"]
-        G2 --> G3["Relate Embedded Graph Store (127.0.0.1:4000)"]
-        G3 --> G4["Allowlisted Cypher Traversal ($customerId)"]
-        G4 --> G5["EvidenceEnvelope<br/><i>(100% Citations · Verified Graph Path · Human Review Disposition)</i>"]
+        G2 --> G3["Relate Embedded Graph Database (127.0.0.1:4000)"]
+        G3 --> G4["Allowlisted Parameterized Cypher ($customerId)"]
+        G4 --> G5["EvidenceEnvelope Response<br/><i>(100% Citation Grounding · Inspectable Path · Human Review Ledger)</i>"]
     end
 ```
 
-| Evaluation Factor | ❌ Traditional Post-Mortem | ✅ TraceCase with Relate Graph |
+| Evaluation Dimension | Conventional Post-Mortem | TraceCase with Relate Graph |
 | :--- | :--- | :--- |
-| **Evidence Basis** | Speculative summaries based on disconnected notes | **Deterministic Evidence:** Every claim anchors directly to an immutable `recordId` and graph path. |
-| **Query Security** | Natural-language-to-SQL/Cypher risking injection | **5 Parameterized Cypher Templates:** `$customerId` strictly bound. No free text in Cypher. |
-| **Data Privacy** | Cloud uploads exposing customer PII and internal tickets | **100% Local-First:** Ingests, stores, and queries on `127.0.0.1:4000`. Zero external egress. |
-| **Byte Provenance** | Copy-pasted text with no tamper check | **Cryptographic Verification:** Retained source bytes verified on demand against SHA-256 hashes. |
-| **Causation Boundary** | AI confuses temporal correlation with legal blame | **Temporal Sequence Guardrails:** Enforces `occurredAt <= churn.occurredAt` with honest disclaimers. |
-| **Accountability** | Automated AI decisions without human audit | **Human Review Ledger:** Findings require an operator review (`accepted`, `edited`, `rejected`) in `findings.jsonl`. |
+| **Evidence Basis** | Subjective summaries based on disconnected notes | **Deterministic Grounding:** Every claim anchors to an immutable `recordId` and inspectable graph path. |
+| **Query Security** | Unrestricted text-to-SQL/Cypher risking injection | **5 Audited Cypher Templates:** `$customerId` bound as parameter. Free text never enters query evaluation. |
+| **Data Privacy** | Cloud uploads exposing customer PII and internal tickets | **100% Local-First:** Ingests, indexes, and queries entirely on `127.0.0.1:4000`. Zero external data egress. |
+| **Byte Provenance** | Unverified excerpts vulnerable to silent editing | **Cryptographic Verification:** Retained source bytes verified on demand against ingestion SHA-256 digests. |
+| **Causation Boundary** | LLMs hallucinate definitive blame from coincidence | **Temporal Precedence Guardrails:** Enforces `occurredAt <= churn.occurredAt` with explicit disclaimers. |
+| **Accountability** | Automated AI tagging without human sign-off | **Human Review Ledger:** Findings require operator review (`accepted`, `edited`, `rejected`) in `findings.jsonl`. |
 
 ---
 
-## Real-World Case: The $120,000 ARR Churn Autopsy
+## 💼 The $120,000 ARR Churn Autopsy
 
 Consider a Tier-1 customer (**Northstar Labs**, \$120,000 ARR) who cancels citing *"unresolved platform reliability"*:
 
@@ -121,29 +130,18 @@ Consider a Tier-1 customer (**Northstar Labs**, \$120,000 ARR) who cancels citin
        └──(EXPERIENCED)────▶ [Churn Event: Cancelled 2026-11-02]
 ```
 
-- **Manual Investigation (3–5 Hours):** Customer Success, Engineering, and Support cross-reference disparate databases, arriving at conflicting conclusions.
-- **TraceCase with Relate (< 50 Milliseconds):** Relate traverses from the cancellation event back through customer complaints to open defect `ISSUE-1842` introduced in `v2.4.0`, assembling a complete evidence chain with exact source citations and SHA-256 verification.
+- **Traditional Workflow (3–5 Hours):** Support, Engineering, and Sales manually cross-reference disconnected logs, arriving at conflicting conclusions without verifiable evidence.
+- **TraceCase with Relate (< 50 Milliseconds):** Relate traverses from cancellation `crm:cancel-021` back through customer complaints to open defect `ISSUE-1842` introduced in release `v2.4.0`. The system returns an `EvidenceEnvelope` pairing every assertion with exact source citations and SHA-256 byte verification.
 
 ---
 
-## Core Capabilities
-
-1. **Embedded Graph Database (`@relate/relate`):** High-performance embedded graph engine running natively inside the local Node.js process via Foreign Function Interface (FFI).
-2. **Deterministic Query Catalog:** Maps natural language questions to reviewed Cypher templates with parameter binding, preventing Cypher injection.
-3. **Interactive Graph Visualizer:** Dynamic SVG graph rendering with pan/zoom (`75%–160%`) and click-to-inspect source record provenance modals.
-4. **Append-Only Evidence Ledger:** State machine (`proposed` ➔ `accepted` | `edited` | `rejected`) with reviewer notes persisted to `findings.jsonl` and `audit.jsonl`.
-5. **Board-Ready Executive Reports:** Generates standalone, printable HTML post-mortem briefings with evidence-scoped ARR calculation and mandatory non-causality notices.
-6. **Model Context Protocol (MCP) Server:** Standalone read-only stdio bridge enabling local AI developer agents (Claude Code, Cursor) to safely query case evidence without write access.
-
----
-
-## Architecture & Graph Model
+## 🏛️ Core Architecture & Graph Model
 
 ### Ingestion & Query Pipeline
 
 ```mermaid
 flowchart LR
-    A["CSV / JSON Ingestion"] -->|"10 MB cap, preview + fileToken"| B["SHA-256 Digest Staging"]
+    A["CSV / JSON Ingestion"] -->|"10 MB cap, preview + fileToken"| B["SHA-256 Staging"]
     B -->|"Transactional commit + raw bytes"| C["Relate Store (127.0.0.1:4000)"]
     D["Operator Question"] -->|"matchQuestionIntent"| E["5 Allowlisted Cypher Templates"]
     E -->|"Bound $customerId parameter"| C
@@ -152,9 +150,9 @@ flowchart LR
     F -->|"User opt-in"| H["Grounded AI Synthesis"]
 ```
 
-### Relate Graph Schema
+### Relate Graph Schema (`schema.ts`)
 
-Initialized with **7 uniqueness constraints** (`Customer.customerId`, `Complaint.complaintId`, `ProductIssue.issueId`, `ChurnEvent.churnEventId`, `SourceRecord.recordId`, `SourceFile.sourceFileId`, `Release.releaseId`, `SupportInteraction.interactionId`):
+Enforces **7 uniqueness constraints** across core entity types:
 
 ```mermaid
 flowchart LR
@@ -174,25 +172,25 @@ flowchart LR
 
 ---
 
-## Grounded AI Synthesis & Defense
+## 🛡️ Grounded AI Synthesis & Defense
 
 TraceCase includes a defensive, graph-grounded agentic synthesis engine (`apps/local-api/src/ai-adapter.ts`) engineered for zero-trust environments:
 
 | Defense Vector | Threat Model | Mitigation Architecture |
 | :--- | :--- | :--- |
-| **Dual-Layer Threat Scanning** | Direct overrides and indirect prompt injections hidden in imported customer records | Normalizes Unicode lookalikes and zero-width characters; scans across 20+ injection vectors (`<\|im_start\|>`, delimiters, eval, exfiltration webhooks). |
+| **Dual-Layer Threat Scanning** | Direct prompt overrides and indirect injections hidden in user tickets | Normalizes Unicode lookalikes and zero-width characters; regex-scans across 20+ injection vectors (`<\|im_start\|>`, delimiters, eval, exfiltration webhooks). |
 | **Deterministic Graph Grounding** | LLM hallucination of false complaints or invented Jira IDs | Strictly verifies that 100% of synthesized claims map to active `recordId`s in the Relate graph; ungrounded assertions are rejected. |
 | **Temporal Precedence Filter** | Attributing churn to bugs introduced *after* account departure | Enforces strict sequence queries (`observedAt <= churn.occurredAt`); highlights correlation while explicitly disclaiming causation. |
 | **Air-Gapped Operation** | Exposure of confidential customer conversations to cloud LLM APIs | Runs 100% on `127.0.0.1`. Outbound network transfers and external model calls are disabled by default. |
 
 ---
 
-## Quick Start
+## 🚀 Quick Start
 
 ### Prerequisites
 
 - **Node.js** `>= 20.0.0`
-- **npm** `>= 10.0.0`
+- **npm** `>= 10.0.0` (cross-platform lockfile verified on Windows, macOS, and Linux)
 
 ### 1. Installation
 
@@ -204,28 +202,28 @@ npm clean-install
 
 ### 2. Run Local Stack
 
-Start the API service with embedded Relate graph storage:
+Start the loopback API service (`http://127.0.0.1:4000`), which automatically loads the pre-seeded synthetic `case-alpha` demo on the first request:
 
 ```bash
-# Terminal 1: Fastify API on http://127.0.0.1:4000
+# Terminal 1: Fastify API with embedded Relate graph store
 npm run dev:api
 ```
 
-Start the React web workspace:
+In a second terminal, start the React 18 + Vite 6 web application (`http://127.0.0.1:5173`):
 
 ```bash
-# Terminal 2: React UI on http://127.0.0.1:5173
+# Terminal 2: React UI with Vite dev proxy
 npm run dev:web
 ```
 
-- Navigate to `http://127.0.0.1:5173/` for the landing page.
-- Navigate to `http://127.0.0.1:5173/#workspace` to open the Investigation Workspace.
+- Navigate to `http://127.0.0.1:5173/` for the product landing page.
+- Navigate to `http://127.0.0.1:5173/#workspace` to launch the 7-tab Investigation Workspace.
 
-> **Offline Demo Mode:** Running `npm run dev` starts the UI independently. If the API is unreachable, the UI gracefully falls back to synthetic demonstration fixtures with `sha256: null` provenance warnings.
+> **Offline Demo Mode:** Running `npm run dev` starts the UI independently. If the API is unreachable, the UI gracefully switches to **`Demo Mode (API Offline)`** using synthetic fixtures with `sha256: null` provenance notices.
 
 ---
 
-## Allowlisted Cypher Query Catalog
+## ⚡ Allowlisted Cypher Query Catalog
 
 TraceCase prevents arbitrary Cypher injection by routing inquiries to 5 vetted, parameterized templates:
 
@@ -239,15 +237,15 @@ TraceCase prevents arbitrary Cypher injection by routing inquiries to 5 vetted, 
 
 ---
 
-## API Reference
+## 🔌 API Reference
 
-The local service exposes 20 loopback routes under `/api/v1`:
+The local HTTP service exposes 20 loopback routes under `/api/v1`:
 
 | Group | Method & Endpoint | Description |
 | :--- | :--- | :--- |
-| **Health** | `GET /api/v1/health` | Service status, engine version, and uptime |
+| **Health** | `GET /api/v1/health` | Service status, engine version (`1.2.0`), and uptime |
 | **Cases** | `GET /api/v1/cases` | List local cases (auto-seeds synthetic demo if empty) |
-| **Cases** | `POST /api/v1/cases` | Create a new isolated case store |
+| **Cases** | `POST /api/v1/cases` | Create a new isolated case directory store |
 | **Cases** | `GET /api/v1/cases/:caseId` | Retrieve case details and ingested file manifests |
 | **Cases** | `DELETE /api/v1/cases/:caseId` | Explicit deletion requiring confirmation payload |
 | **Imports** | `POST /api/v1/cases/:caseId/imports/preview` | Validate CSV/JSON (`<= 10 MB`), check duplicate SHA-256 digests, issue 10-min `fileToken` |
@@ -266,7 +264,7 @@ The local service exposes 20 loopback routes under `/api/v1`:
 
 ---
 
-## Developer Reference
+## 💻 Developer Reference
 
 ### Monorepo Structure
 
@@ -297,7 +295,7 @@ All 23 unit, integration, and regression tests run offline without external depe
 
 ---
 
-## Technical & Data Boundaries
+## ⚖️ Technical & Data Boundaries
 
 - **Causation Disclaimer:** Graph relationships reflect documented chronological associations across imported records; they do not constitute proof of legal or commercial causation.
 - **SHA-256 Scope:** Verifies that retained file bytes on disk match the bytes received during ingestion; it does not verify source authenticity prior to ingestion.
@@ -306,7 +304,7 @@ All 23 unit, integration, and regression tests run offline without external depe
 
 ---
 
-## Documentation
+## 📚 Documentation
 
 | Guide | Description |
 | :--- | :--- |
@@ -319,7 +317,7 @@ All 23 unit, integration, and regression tests run offline without external depe
 
 ---
 
-## License
+## 📄 License
 
 TraceCase is open-source software licensed under the [Apache License, Version 2.0](LICENSE).  
 Copyright 2026 TraceCase Contributors.
