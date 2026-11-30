@@ -4,6 +4,7 @@
   <p><strong>Evidence-Linked Customer Churn Investigations Powered by Connected Graph Context</strong></p>
 
   <p>
+    <a href="https://youtu.be/cHcNAg-_QQU"><img src="https://img.shields.io/badge/Demo_Video-Watch_Walkthrough-FF0000?style=flat-square&logo=youtube&logoColor=white" alt="Demo Video" /></a>
     <a href="https://github.com/relatedb/relate"><img src="https://img.shields.io/badge/Graph_Store-Relate_1.2.0-0B5CFF?style=flat-square&logo=neo4j&logoColor=white" alt="Relate 1.2.0" /></a>
     <img src="https://img.shields.io/badge/Architecture-Local--First_127.0.0.1-10B981?style=flat-square" alt="Local First" />
     <img src="https://img.shields.io/badge/Tests-23%2F23_Passing-059669?style=flat-square" alt="Tests 23/23 Passing" />
@@ -14,6 +15,7 @@
   </p>
 
   <p>
+    <a href="https://youtu.be/cHcNAg-_QQU">▶ Watch Demo Video</a> ·
     <a href="#overview">Overview</a> ·
     <a href="#the-problem-speculative-churn-analysis">The Problem</a> ·
     <a href="#core-capabilities">Capabilities</a> ·
