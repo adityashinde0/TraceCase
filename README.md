@@ -47,29 +47,6 @@ When a major enterprise account cancels, the underlying factors are fragmented a
 
 **TraceCase** is an open-source, local-first investigation platform built on an embedded **Relate** (`@relate/relate@1.2.0`) graph database. It ingests disconnected support and product records, anchors them to an immutable cryptographic ledger, and traverses multi-hop graph relationships to answer post-mortem questions with citation-grounded `EvidenceEnvelope` responses and human review workflows.
 
-```mermaid
-flowchart LR
-    classDef customer fill:#0B5CFF,stroke:#003BB3,stroke-width:2px,color:#fff;
-    classDef complaint fill:#F59E0B,stroke:#D97706,stroke-width:2px,color:#fff;
-    classDef defect fill:#EF4444,stroke:#B91C1C,stroke-width:2px,color:#fff;
-    classDef release fill:#8B5CF6,stroke:#6D28D9,stroke-width:2px,color:#fff;
-    classDef churn fill:#10B981,stroke:#047857,stroke-width:2px,color:#fff;
-    classDef evidence fill:#374151,stroke:#111827,stroke-width:2px,color:#fff;
-
-    CUST["👤 Customer<br/><b>Northstar Labs</b><br/><code>crm:acct-104</code>"]:::customer
-    COMP["⚠️ Complaint<br/><b>Export Failures</b><br/><code>complaint-001</code>"]:::complaint
-    DEFECT["🐛 Product Defect<br/><b>Parquet Timeout</b><br/><code>tracker:ISSUE-1842</code>"]:::defect
-    REL["🚀 Release<br/><b>v2.4.0 Deployment</b><br/><code>rel:v2.4.0</code>"]:::release
-    CHURN["🛑 Churn Event<br/><b>Cancelled $120k ARR</b><br/><code>crm:cancel-021</code>"]:::churn
-    REC["📄 Source Record<br/><b>Raw Ticket &amp; Hash</b><br/><code>support:msg-318</code><br/><i>SHA-256 Verified</i>"]:::evidence
-
-    CUST -->|"RAISED"| COMP
-    COMP -->|"TRACKED_AS"| DEFECT
-    DEFECT -->|"INTRODUCED_IN"| REL
-    COMP -->|"SUPPORTED_BY"| REC
-    CUST -->|"EXPERIENCED"| CHURN
-```
-
 <p align="center">
   <img src="apps/web/public/hero-diorama.png" alt="TraceCase Synthetic Evidence Graph Illustration" width="620" />
   <br />
