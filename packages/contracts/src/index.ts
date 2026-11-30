@@ -249,6 +249,13 @@ export interface RestoreResponse {
 }
 
 // AI Grounded Synthesis
+export interface ThreatScanReport {
+  status: 'clean' | 'threat_detected';
+  scannedCount: number;
+  threatsDetected: number;
+  threatType?: string;
+}
+
 export interface AiSynthesisRequest {
   findingId?: string;
   envelope?: EvidenceEnvelope;
@@ -260,4 +267,7 @@ export interface AiSynthesisResponse {
   groundedClaimCount: number;
   isGrounded: boolean;
   warnings: string[];
+  threatScan?: ThreatScanReport;
+  verifiedPaths?: string[][];
+  temporalOrdering?: 'precedes_churn' | 'unverified';
 }

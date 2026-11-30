@@ -14,6 +14,7 @@ import {
   RelateStore,
   initializeSchema,
   seedDemoCase,
+  getDemoDataForCase,
   CURRENT_SCHEMA_VERSION,
 } from '@tracecase/graph';
 
@@ -368,12 +369,13 @@ export class CaseManager {
 
   async seedDemo(caseId: string): Promise<{ detail: CaseDetail; alreadySeeded: boolean }> {
     const safeId = this.sanitizeCaseId(caseId);
+    const dataset = getDemoDataForCase(safeId);
 
     // Auto-create case if it does not exist yet (e.g. clean start or direct demo launch)
     if (!fs.existsSync(this.getCaseDir(safeId))) {
       await this.createCase({
         caseId: safeId,
-        name: safeId === 'case-alpha' ? 'Northstar Labs — Churn Review' : `Case ${safeId}`,
+        name: dataset.caseName,
       });
     }
 
@@ -384,48 +386,28 @@ export class CaseManager {
     const manifest: CaseManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
 
     // Write real deterministic demo source bytes to disk for SHA-256 byte provenance
-    const demoPayload = JSON.stringify(
-      [
-        {
-          recordId: 'support:msg-318',
-          sourceType: 'support_message',
-          occurredAt: '2026-10-04T09:30:00Z',
-          text: 'Exports fail for large reports with 500 error on the analytics page.',
-          externalId: 'msg-318',
-          customerId: 'crm:acct-104',
-        },
-        {
-          recordId: 'support:msg-325',
-          sourceType: 'support_message',
-          occurredAt: '2026-10-18T14:15:00Z',
-          text: 'Still waiting on a fix for large report exports. Critical for quarterly board deck.',
-          externalId: 'msg-325',
-          customerId: 'crm:acct-104',
-        },
-      ],
-      null,
-      2,
-    );
+    const demoPayload = JSON.stringify(dataset.records, null, 2);
     const demoBuffer = Buffer.from(demoPayload, 'utf-8');
     const demoSha256 = crypto.createHash('sha256').update(demoBuffer).digest('hex');
-    const demoSourcePath = path.join(this.getSourcesDir(safeId), 'file-demo-001');
+    const sourceFileId = dataset.sourceFile.sourceFileId;
+    const demoSourcePath = path.join(this.getSourcesDir(safeId), sourceFileId);
     if (!fs.existsSync(demoSourcePath)) {
       fs.writeFileSync(demoSourcePath, demoBuffer);
     }
 
-    if (manifest.sources['file-demo-001'] && manifest.sources['file-demo-001'].sha256) {
+    seedDemoCase(store, safeId, dataset);
+
+    if (manifest.sources[sourceFileId] && manifest.sources[sourceFileId].sha256) {
       return { detail: (await this.getCase(safeId))!, alreadySeeded: true };
     }
 
-    seedDemoCase(store, safeId);
-
     // Update manifest with exact-byte hash
-    manifest.sources['file-demo-001'] = {
-      sourceFileId: 'file-demo-001',
-      filename: 'northstar-demo.json',
+    manifest.sources[sourceFileId] = {
+      sourceFileId,
+      filename: dataset.sourceFile.filename,
       sha256: demoSha256,
       sizeBytes: demoBuffer.length,
-      importedAt: '2026-10-04T09:30:00Z',
+      importedAt: dataset.sourceFile.importedAt,
       mediaType: 'application/json',
     };
     manifest.updatedAt = new Date().toISOString();
@@ -434,15 +416,15 @@ export class CaseManager {
     // Also update graph SourceFile node with SHA-256
     try {
       store.query(
-        `MATCH (f:SourceFile {sourceFileId: 'file-demo-001'})
+        `MATCH (f:SourceFile {sourceFileId: $sourceFileId})
          SET f.sha256 = $sha256, f.sizeBytes = $sizeBytes, f.digestStatus = 'verified'`,
-        { sha256: demoSha256, sizeBytes: demoBuffer.length },
+        { sourceFileId, sha256: demoSha256, sizeBytes: demoBuffer.length },
       );
     } catch {
       // Non-fatal if store query cannot set
     }
 
-    await this.logAudit(safeId, 'seed_demo', { customer: 'crm:acct-104' });
+    await this.logAudit(safeId, 'seed_demo', { customer: dataset.customer.customerId });
     return { detail: (await this.getCase(safeId))!, alreadySeeded: false };
   }
 

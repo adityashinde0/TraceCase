@@ -90,6 +90,24 @@ Imagine your high-tier customer (**Northstar Labs**, \$120,000 ARR) abruptly can
 
 ---
 
+## Grounded AI Synthesis & Defensive Security Architecture
+
+> [!IMPORTANT]
+> **Why Grounded AI Matters in Churn Investigations:**
+> Standard ungrounded LLMs frequently hallucinate plausible reasons for customer churn, invent false complaints, or confuse temporal correlation with legal causation. Furthermore, raw customer tickets often contain untrusted text that can trigger **indirect prompt injection attacks**.
+
+TraceCase's **`AiAdapter`** (`apps/local-api/src/ai-adapter.ts`) introduces a defensive, graph-grounded agentic synthesis pipeline:
+
+| Capability | Threat / Vulnerability Addressed | How TraceCase & Relate Enforce It |
+| :--- | :--- | :--- |
+| **Dual-Layer Threat Scanning** | Direct overrides & indirect prompt injections hidden in user tickets | Normalizes Unicode lookalikes/zero-width chars; regex-scans direct questions and untrusted source record texts across 20+ injection vectors (`<\|im_start\|>`, delimiters, code eval, exfiltration). |
+| **Deterministic Graph Grounding** | LLM hallucinations and invented ticket citations | Strictly validates that 100% of generated claims anchor to valid `recordId`s in the local Relate graph store; ungrounded assertions are rejected. |
+| **Multi-Hop Traversal Chains** | Opaque conclusions without demonstrable evidence paths | Traverses and visualizes complete Relate graph paths: `Customer` ──`[RAISED]`──▶ `Complaint` ──`[TRACKED_AS]`──▶ `ProductIssue` ──`[INTRODUCED_IN]`──▶ `Release`. |
+| **Temporal Precedence Enforcement** | Attributing churn to issues that occurred *after* cancellation | Enforces temporal sequence filters (`observedAt <= churn.occurredAt`); highlights temporal association while disclaiming false causation. |
+| **Zero Data Leakage (Local-First)** | Sensitive PII and customer complaints sent to external cloud APIs | Operates 100% locally on `127.0.0.1:4000`; outbound model calls disabled by default with zero external network egress. |
+
+---
+
 ## Architecture and Graph Schema
 
 ### End-to-End Local Evidence & Provenance Pipeline

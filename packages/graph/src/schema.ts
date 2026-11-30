@@ -10,6 +10,8 @@ export const SCHEMA_CONSTRAINTS = [
   'CREATE CONSTRAINT FOR (c:Complaint) REQUIRE c.complaintId IS UNIQUE',
   'CREATE CONSTRAINT FOR (i:ProductIssue) REQUIRE i.issueId IS UNIQUE',
   'CREATE CONSTRAINT FOR (e:ChurnEvent) REQUIRE e.churnEventId IS UNIQUE',
+  'CREATE CONSTRAINT FOR (rel:Release) REQUIRE rel.releaseId IS UNIQUE',
+  'CREATE CONSTRAINT FOR (si:SupportInteraction) REQUIRE si.interactionId IS UNIQUE',
 ];
 
 /**

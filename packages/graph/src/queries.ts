@@ -319,10 +319,18 @@ export function executeQuestionQuery(
       });
     }
 
-    if (row.complaintId && row.issueId) {
-      paths.push([options.customerId, String(row.complaintId), String(row.issueId)]);
-    } else if (row.complaintId) {
-      paths.push([options.customerId, String(row.complaintId)]);
+    const hopId = row.complaintId || row.interactionId;
+    if (row.releaseId && hopId && row.issueId) {
+      paths.push([
+        options.customerId,
+        String(hopId),
+        String(row.issueId),
+        String(row.releaseId),
+      ]);
+    } else if (hopId && row.issueId) {
+      paths.push([options.customerId, String(hopId), String(row.issueId)]);
+    } else if (hopId) {
+      paths.push([options.customerId, String(hopId)]);
     }
 
     if (row.sourceText && recordId) {

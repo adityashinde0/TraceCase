@@ -100,10 +100,12 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
 
   app.get('/api/v1/cases', async () => {
     let cases = await caseManager.listCases();
-    // Auto-initialize demo case if no cases exist yet (for instant onboarding)
+    // Auto-initialize demo cases if no cases exist yet (for instant onboarding)
     if (cases.length === 0) {
       try {
         await caseManager.seedDemo('case-alpha');
+        await caseManager.seedDemo('case-beta');
+        await caseManager.seedDemo('case-gamma');
         cases = await caseManager.listCases();
       } catch {
         // Non-fatal if auto-seed fails
@@ -540,6 +542,15 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
         targetEnvelope = findings.get(findingId) || null;
       } else if (envelope?.findingId) {
         targetEnvelope = findings.get(envelope.findingId) || null;
+      }
+
+      if (!targetEnvelope && envelope && Array.isArray(envelope.claims)) {
+        targetEnvelope = envelope;
+      }
+
+      if (!targetEnvelope && findings.size > 0) {
+        const allFindings = Array.from(findings.values());
+        targetEnvelope = allFindings[allFindings.length - 1];
       }
 
       if (!targetEnvelope) {

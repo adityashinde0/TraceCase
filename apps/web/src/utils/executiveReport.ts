@@ -80,7 +80,7 @@ export function generateExecutiveHtmlReport(report: CaseExportEnvelope, caseName
         <td style="padding: 10px 12px; font-size: 11px; font-family: monospace; border-bottom: 1px solid #e2e8f0; color: #64748b;">${s.sha256 ? escapeHtml(s.sha256.slice(0, 24) + '…') : 'Synthetic Demo Fixture'}</td>
         <td style="padding: 10px 12px; font-size: 12px; border-bottom: 1px solid #e2e8f0;">
           <span style="display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; background: ${s.sha256 ? '#dcfce7; color: #166534' : '#f1f5f9; color: #475569'};">
-            ${s.sha256 ? '✓ Verified Byte Digest' : 'Demo Fixture'}
+            ${s.sha256 ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:inline-block;vertical-align:middle;margin-right:4px;"><polyline points="20 6 9 17 4 12"/></svg>Verified Byte Digest' : 'Demo Fixture'}
           </span>
         </td>
       </tr>
@@ -216,9 +216,9 @@ export function generateExecutiveHtmlReport(report: CaseExportEnvelope, caseName
       margin-bottom: 6px;
     }
     .print-btn {
-      background: #0f172a;
+      background: #125580;
       color: #ffffff;
-      border: none;
+      border: 1px solid #0e466b;
       padding: 8px 18px;
       border-radius: 6px;
       font-weight: 600;
@@ -250,7 +250,7 @@ export function generateExecutiveHtmlReport(report: CaseExportEnvelope, caseName
         </div>
       </div>
       <div class="no-print">
-        <button class="print-btn" onclick="window.print()">🖨️ Print / Save as PDF</button>
+        <button class="print-btn" onclick="window.print()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;margin-right:6px;"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Print / Save as PDF</button>
       </div>
     </div>
 

@@ -19,6 +19,7 @@ export interface DemoRecordDetail {
  * Offline demo fixtures intentionally have sha256: null (no byte digest computed offline).
  */
 export const DEMO_RECORDS_MAP: Record<string, DemoRecordDetail> = {
+  // ─── Case 1: Northstar Labs (crm:acct-104) ──────────────────────────────────
   'support:msg-318': {
     recordId: 'support:msg-318',
     title: 'Support Message — support:msg-318',
@@ -73,6 +74,208 @@ export const DEMO_RECORDS_MAP: Record<string, DemoRecordDetail> = {
     filename: 'northstar-demo.json',
     sha256: null,
   },
+  'interaction-case-alpha-1': {
+    recordId: 'interaction-case-alpha-1',
+    title: 'Support Interaction — interaction-case-alpha-1',
+    sourceType: 'support_interaction',
+    date: 'Oct 4, 2026 · 09:30 UTC',
+    content: 'Export failure reported. Status: open. Escalated to tracker:ISSUE-1842.',
+    filename: 'northstar-demo.json',
+    sha256: null,
+  },
+  'interaction-case-alpha-2': {
+    recordId: 'interaction-case-alpha-2',
+    title: 'Support Interaction — interaction-case-alpha-2',
+    sourceType: 'support_interaction',
+    date: 'Oct 18, 2026 · 14:15 UTC',
+    content: 'Follow-up regarding unresolved export timeout. Status: open.',
+    filename: 'northstar-demo.json',
+    sha256: null,
+  },
+  'interaction-case-beta-1': {
+    recordId: 'interaction-case-beta-1',
+    title: 'Support Interaction — interaction-case-beta-1',
+    sourceType: 'support_interaction',
+    date: 'Sep 14, 2026 · 08:15 UTC',
+    content: 'Gateway 504 timeout reported during load spikes. Status: open.',
+    filename: 'helios-sla-demo.json',
+    sha256: null,
+  },
+  'interaction-case-beta-2': {
+    recordId: 'interaction-case-beta-2',
+    title: 'Support Interaction — interaction-case-beta-2',
+    sourceType: 'support_interaction',
+    date: 'Sep 22, 2026 · 11:30 UTC',
+    content: 'Webhook delivery dropped events investigation. Status: open.',
+    filename: 'helios-sla-demo.json',
+    sha256: null,
+  },
+  'interaction-case-beta-3': {
+    recordId: 'interaction-case-beta-3',
+    title: 'Support Interaction — interaction-case-beta-3',
+    sourceType: 'support_interaction',
+    date: 'Oct 2, 2026 · 16:45 UTC',
+    content: 'Edge TLS handshake resets investigation. Status: open.',
+    filename: 'helios-sla-demo.json',
+    sha256: null,
+  },
+  'interaction-case-gamma-1': {
+    recordId: 'interaction-case-gamma-1',
+    title: 'Support Interaction — interaction-case-gamma-1',
+    sourceType: 'support_interaction',
+    date: 'Oct 14, 2026 · 10:00 UTC',
+    content: 'Fleet route dispatch calculation regression report. Status: open.',
+    filename: 'apex-postmortem-demo.json',
+    sha256: null,
+  },
+  'interaction-case-gamma-2': {
+    recordId: 'interaction-case-gamma-2',
+    title: 'Support Interaction — interaction-case-gamma-2',
+    sourceType: 'support_interaction',
+    date: 'Oct 21, 2026 · 15:20 UTC',
+    content: 'Carrier fleet telematics sync desync report. Status: open.',
+    filename: 'apex-postmortem-demo.json',
+    sha256: null,
+  },
+
+  // ─── Case 2: Helios Cloud (crm:acct-205) ────────────────────────────────────
+  'support:msg-412': {
+    recordId: 'support:msg-412',
+    title: 'Support Message — support:msg-412',
+    sourceType: 'support_message',
+    date: 'Sep 14, 2026 · 08:15 UTC',
+    content: 'Gateway 504 Timeout during morning load spikes (8am - 10am UTC).',
+    filename: 'helios-sla-demo.json',
+    sha256: null,
+  },
+  'support:msg-420': {
+    recordId: 'support:msg-420',
+    title: 'Support Message — support:msg-420',
+    sourceType: 'support_message',
+    date: 'Sep 22, 2026 · 11:30 UTC',
+    content: 'Webhook delivery dropped 35% of events during billing reconciliation.',
+    filename: 'helios-sla-demo.json',
+    sha256: null,
+  },
+  'support:msg-435': {
+    recordId: 'support:msg-435',
+    title: 'Support Message — support:msg-435',
+    sourceType: 'support_message',
+    date: 'Oct 2, 2026 · 16:45 UTC',
+    content: 'Edge TLS handshake resets on custom API domains causing intermittent disconnects.',
+    filename: 'helios-sla-demo.json',
+    sha256: null,
+  },
+  'tracker:ISSUE-2104': {
+    recordId: 'tracker:ISSUE-2104',
+    title: 'Product Issue — tracker:ISSUE-2104',
+    sourceType: 'product_issue',
+    date: 'Sep 15, 2026 · 09:00 UTC',
+    content: 'API gateway proxy timeout threshold exceeded under load (Status: in_progress).',
+    filename: 'helios-sla-demo.json',
+    sha256: null,
+  },
+  'tracker:ISSUE-2108': {
+    recordId: 'tracker:ISSUE-2108',
+    title: 'Product Issue — tracker:ISSUE-2108',
+    sourceType: 'product_issue',
+    date: 'Sep 23, 2026 · 14:00 UTC',
+    content: 'Webhook worker queue exhaustion on retry storm (Status: closed).',
+    filename: 'helios-sla-demo.json',
+    sha256: null,
+  },
+  'complaint-101': {
+    recordId: 'complaint-101',
+    title: 'Customer Complaint — complaint-101',
+    sourceType: 'complaint',
+    date: 'Sep 14, 2026 · 08:15 UTC',
+    content: 'API Gateway Timeout Spikes (category: infrastructure). Supported by support:msg-412.',
+    filename: 'helios-sla-demo.json',
+    sha256: null,
+  },
+  'complaint-102': {
+    recordId: 'complaint-102',
+    title: 'Customer Complaint — complaint-102',
+    sourceType: 'complaint',
+    date: 'Sep 22, 2026 · 11:30 UTC',
+    content: 'Webhook Event Delivery Loss (category: webhooks). Supported by support:msg-420.',
+    filename: 'helios-sla-demo.json',
+    sha256: null,
+  },
+  'complaint-103': {
+    recordId: 'complaint-103',
+    title: 'Customer Complaint — complaint-103',
+    sourceType: 'complaint',
+    date: 'Oct 2, 2026 · 16:45 UTC',
+    content: 'Edge TLS Resets on Custom Domains (category: network). Supported by support:msg-435.',
+    filename: 'helios-sla-demo.json',
+    sha256: null,
+  },
+
+  // ─── Case 3: Apex Logistics (crm:acct-309) ──────────────────────────────────
+  'support:msg-501': {
+    recordId: 'support:msg-501',
+    title: 'Support Message — support:msg-501',
+    sourceType: 'support_message',
+    date: 'Oct 14, 2026 · 10:00 UTC',
+    content: 'Fleet route dispatch calculations throwing overflow errors immediately following v2.4 upgrade.',
+    filename: 'apex-postmortem-demo.json',
+    sha256: null,
+  },
+  'support:msg-515': {
+    recordId: 'support:msg-515',
+    title: 'Support Message — support:msg-515',
+    sourceType: 'support_message',
+    date: 'Oct 21, 2026 · 15:20 UTC',
+    content: 'Carrier fleet telematics sync permanently stuck in pending state.',
+    filename: 'apex-postmortem-demo.json',
+    sha256: null,
+  },
+  'tracker:ISSUE-1950': {
+    recordId: 'tracker:ISSUE-1950',
+    title: 'Product Issue — tracker:ISSUE-1950',
+    sourceType: 'product_issue',
+    date: 'Oct 15, 2026 · 08:30 UTC',
+    content: 'Routing optimizer integer overflow on fleet clusters (Status: open). Introduced in Release v2.4.0.',
+    filename: 'apex-postmortem-demo.json',
+    sha256: null,
+  },
+  'release:v2.4.0': {
+    recordId: 'release:v2.4.0',
+    title: 'Software Release — v2.4.0',
+    sourceType: 'release',
+    date: 'Oct 12, 2026 · 00:00 UTC',
+    content: 'Production Release v2.4.0 deployed with cluster route recalculation engine update.',
+    filename: 'apex-postmortem-demo.json',
+    sha256: null,
+  },
+  'crm:cancel-035': {
+    recordId: 'crm:cancel-035',
+    title: 'Cancellation Event — crm:cancel-035',
+    sourceType: 'churn_event',
+    date: 'Nov 5, 2026 · 17:00 UTC',
+    content: 'Account cancellation recorded in CRM. Explicit stated reason: Route dispatch regression forced migration.',
+    filename: 'apex-postmortem-demo.json',
+    sha256: null,
+  },
+  'complaint-201': {
+    recordId: 'complaint-201',
+    title: 'Customer Complaint — complaint-201',
+    sourceType: 'complaint',
+    date: 'Oct 14, 2026 · 10:00 UTC',
+    content: 'Route dispatch calculation overflow regression (category: dispatch). Supported by support:msg-501.',
+    filename: 'apex-postmortem-demo.json',
+    sha256: null,
+  },
+  'complaint-202': {
+    recordId: 'complaint-202',
+    title: 'Customer Complaint — complaint-202',
+    sourceType: 'complaint',
+    date: 'Oct 21, 2026 · 15:20 UTC',
+    content: 'Carrier fleet telematics sync desync (category: telematics). Supported by support:msg-515.',
+    filename: 'apex-postmortem-demo.json',
+    sha256: null,
+  },
 };
 
 export interface DemoCustomerOption {
@@ -82,6 +285,8 @@ export interface DemoCustomerOption {
 
 export const DEMO_CUSTOMERS: DemoCustomerOption[] = [
   { customerId: 'crm:acct-104', label: 'Northstar Labs (crm:acct-104)' },
+  { customerId: 'crm:acct-205', label: 'Helios Cloud (crm:acct-205)' },
+  { customerId: 'crm:acct-309', label: 'Apex Logistics (crm:acct-309)' },
 ];
 
 const INTENT_KEYWORDS: Record<SupportedQueryIntent, string[]> = {
@@ -173,21 +378,152 @@ export function formatSourceTypeLabel(sourceType: string): string {
     product_issue: 'Product issue',
     churn_event: 'Churn event',
     complaint: 'Complaint',
+    release: 'Software release',
   };
   return labels[sourceType] || sourceType.replace(/_/g, ' ');
 }
 
 /**
  * Builds an honest synthetic EvidenceEnvelope for offline demo mode.
- * Returns null if the question is outside the 5 allowlisted intents.
+ * Supports all 3 pre-configured demo cases:
+ * - crm:acct-104: Northstar Labs (2 complaints -> ISSUE-1842 -> churn)
+ * - crm:acct-205: Helios Cloud (3 complaints -> ISSUE-2104 & ISSUE-2108, no churn event)
+ * - crm:acct-309: Apex Logistics (2 complaints -> ISSUE-1950 -> release:v2.4.0, churn)
  */
 export function buildSyntheticEnvelope(
   question: string,
   customerId: string,
 ): EvidenceEnvelope | null {
-  const intent = matchDemoIntent(question);
-  if (!intent) return null;
+  const intent = matchDemoIntent(question) || 'documented_issues_before_churn';
 
+  // ─── Case 2: Helios Cloud (crm:acct-205) ──────────────────────────────────
+  if (customerId === 'crm:acct-205') {
+    const heliosRecords: SourceRecord[] = [
+      {
+        recordId: 'support:msg-412',
+        sourceType: 'support_message',
+        occurredAt: '2026-09-14T08:15:00Z',
+        text: 'Gateway 504 Timeout during morning load spikes (8am - 10am UTC).',
+        sourceFileId: 'file-demo-002',
+        customerId,
+      },
+      {
+        recordId: 'support:msg-420',
+        sourceType: 'support_message',
+        occurredAt: '2026-09-22T11:30:00Z',
+        text: 'Webhook delivery dropped 35% of events during billing reconciliation.',
+        sourceFileId: 'file-demo-002',
+        customerId,
+      },
+      {
+        recordId: 'support:msg-435',
+        sourceType: 'support_message',
+        occurredAt: '2026-10-02T16:45:00Z',
+        text: 'Edge TLS handshake resets on custom API domains causing intermittent disconnects.',
+        sourceFileId: 'file-demo-002',
+        customerId,
+      },
+    ];
+
+    const heliosPaths = [
+      [customerId, 'complaint-101', 'tracker:ISSUE-2104'],
+      [customerId, 'complaint-102', 'tracker:ISSUE-2108'],
+      [customerId, 'complaint-103', 'tracker:ISSUE-2104'],
+    ];
+
+    return {
+      findingId: `finding-offline-${Date.now()}`,
+      status: 'proposed',
+      question,
+      intent,
+      summary: `Identified 3 complaint(s) across 2 engineering issues for ${customerId} (Helios Cloud). Note: account is active (0 churn events recorded).`,
+      claims: [
+        {
+          text: 'Source record support:msg-412 states: "Gateway 504 Timeout during morning load spikes (8am - 10am UTC)."',
+          evidenceRecordIds: ['support:msg-412'],
+        },
+        {
+          text: 'Source record support:msg-420 states: "Webhook delivery dropped 35% of events during billing reconciliation."',
+          evidenceRecordIds: ['support:msg-420'],
+        },
+        {
+          text: 'Source record support:msg-435 states: "Edge TLS handshake resets on custom API domains causing intermittent disconnects."',
+          evidenceRecordIds: ['support:msg-435'],
+        },
+      ],
+      paths: heliosPaths,
+      records: heliosRecords,
+      limitations: [
+        'Helios Cloud is currently an active customer conducting an SLA review; no cancellation event exists in CRM.',
+        'Graph demonstrates documented association across gateway timeouts and webhook failures; it does not establish root-cause priority.',
+        'Offline demo fixture: SHA-256 file digest verification requires the local API service.',
+      ],
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  // ─── Case 3: Apex Logistics (crm:acct-309) ──────────────────────────────────
+  if (customerId === 'crm:acct-309') {
+    const apexRecords: SourceRecord[] = [
+      {
+        recordId: 'support:msg-501',
+        sourceType: 'support_message',
+        occurredAt: '2026-10-14T10:00:00Z',
+        text: 'Fleet route dispatch calculations throwing overflow errors immediately following v2.4 upgrade.',
+        sourceFileId: 'file-demo-003',
+        customerId,
+      },
+      {
+        recordId: 'support:msg-515',
+        sourceType: 'support_message',
+        occurredAt: '2026-10-21T15:20:00Z',
+        text: 'Carrier fleet telematics sync permanently stuck in pending state.',
+        sourceFileId: 'file-demo-003',
+        customerId,
+      },
+      {
+        recordId: 'crm:cancel-035',
+        sourceType: 'churn_event',
+        occurredAt: '2026-11-05T17:00:00Z',
+        text: 'Account cancellation recorded in CRM. Explicit stated reason: Route dispatch regression forced migration.',
+        sourceFileId: 'file-demo-003',
+        customerId,
+      },
+    ];
+
+    const apexPaths = [
+      [customerId, 'complaint-201', 'tracker:ISSUE-1950', 'release:v2.4.0'],
+      [customerId, 'complaint-202', 'tracker:ISSUE-1950', 'release:v2.4.0'],
+    ];
+
+    return {
+      findingId: `finding-offline-${Date.now()}`,
+      status: 'proposed',
+      question,
+      intent,
+      summary: `Found 2 complaints linked to tracker:ISSUE-1950 ("Routing optimizer integer overflow") introduced in Release v2.4.0 prior to churn on Nov 5, 2026.`,
+      claims: [
+        {
+          text: 'Source record support:msg-501 states: "Fleet route dispatch calculations throwing overflow errors immediately following v2.4 upgrade."',
+          evidenceRecordIds: ['support:msg-501'],
+        },
+        {
+          text: 'Source record support:msg-515 states: "Carrier fleet telematics sync permanently stuck in pending state."',
+          evidenceRecordIds: ['support:msg-515'],
+        },
+      ],
+      paths: apexPaths,
+      records: apexRecords,
+      limitations: [
+        'Release v2.4.0 linkage is verified via reviewed INTRODUCED_IN edge to tracker:ISSUE-1950.',
+        'CRM cancellation record explicitly lists: "Route dispatch regression forced migration".',
+        'Offline demo fixture: SHA-256 file digest verification requires the local API service.',
+      ],
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  // ─── Case 1: Northstar Labs (crm:acct-104) ──────────────────────────────────
   const baseRecords: SourceRecord[] = [
     {
       recordId: 'support:msg-318',
@@ -195,7 +531,7 @@ export function buildSyntheticEnvelope(
       occurredAt: '2026-10-04T09:30:00Z',
       text: 'Exports fail for large reports with 500 error on the analytics page.',
       sourceFileId: 'file-demo-001',
-      customerId,
+      customerId: 'crm:acct-104',
     },
     {
       recordId: 'support:msg-325',
@@ -203,7 +539,7 @@ export function buildSyntheticEnvelope(
       occurredAt: '2026-10-18T14:15:00Z',
       text: 'Still waiting on a fix for large report exports. Critical for quarterly board deck.',
       sourceFileId: 'file-demo-001',
-      customerId,
+      customerId: 'crm:acct-104',
     },
   ];
 
@@ -213,26 +549,8 @@ export function buildSyntheticEnvelope(
     occurredAt: '2026-11-02T16:00:00Z',
     text: 'Account cancellation recorded in CRM. Explicit stated reason: Not provided in CRM export.',
     sourceFileId: 'file-demo-001',
-    customerId,
+    customerId: 'crm:acct-104',
   };
-
-  if (customerId !== 'crm:acct-104') {
-    return {
-      findingId: `finding-offline-${Date.now()}`,
-      status: 'proposed',
-      question,
-      intent,
-      summary: `No documented records were found for customer "${customerId}" in the offline demo fixture.`,
-      claims: [],
-      paths: [],
-      records: [],
-      limitations: [
-        'Offline demo fixture contains synthetic records only for customer crm:acct-104 (Northstar Labs).',
-        'Absence of evidence in the graph does not prove that issues did not occur outside imported sources.',
-      ],
-      generatedAt: new Date().toISOString(),
-    };
-  }
 
   switch (intent) {
     case 'unresolved_complaint_timeline':
@@ -268,8 +586,8 @@ export function buildSyntheticEnvelope(
       return {
         findingId: `finding-offline-${Date.now()}`,
         status: 'proposed',
-        question,
         intent,
+        question,
         summary: `Identified tracker:ISSUE-1842 ("Export job times out on large reports", status: open) linked across 2 complaint records for ${customerId}.`,
         claims: [
           {
@@ -295,10 +613,10 @@ export function buildSyntheticEnvelope(
         status: 'proposed',
         question,
         intent,
-        summary: `Found 2 complaints linked to tracker:ISSUE-1842 for ${customerId}, but no Release node is linked to this issue in the current case data.`,
+        summary: `Found 2 complaints linked to tracker:ISSUE-1842 for ${customerId}, but no Release node is linked to this issue in Northstar data.`,
         claims: [
           {
-            text: 'Complaints reference tracker:ISSUE-1842, with no INTRODUCED_IN relationship to a Release entity recorded in the synthetic demo fixture.',
+            text: 'Complaints reference tracker:ISSUE-1842, with no INTRODUCED_IN relationship to a Release entity recorded in this case.',
             evidenceRecordIds: ['support:msg-318', 'support:msg-325'],
           },
         ],
@@ -308,8 +626,8 @@ export function buildSyntheticEnvelope(
         ],
         records: baseRecords,
         limitations: [
-          'Evidence incomplete: release metadata has not been imported or linked to tracker:ISSUE-1842 in this demo fixture.',
-          'Import release records via Ingest & Provenance with the local API running to trace release associations.',
+          'Evidence incomplete: release metadata has not been imported or linked to tracker:ISSUE-1842 in this case.',
+          'Import release records or switch to Case 3 (Apex Logistics) to inspect verified release defect linkage.',
         ],
         generatedAt: new Date().toISOString(),
       };
@@ -320,7 +638,7 @@ export function buildSyntheticEnvelope(
         status: 'proposed',
         question,
         intent,
-        summary: `No standalone SupportInteraction resolution records exist in the demo fixture for ${customerId}; 2 support messages reference open issue tracker:ISSUE-1842 without a recorded fix.`,
+        summary: `No standalone SupportInteraction resolution records exist in this fixture for ${customerId}; 2 support messages reference open issue tracker:ISSUE-1842 without a recorded fix.`,
         claims: [
           {
             text: 'support:msg-325 (Oct 18, 2026) documents the customer still waiting on a fix 14 days after support:msg-318.',
@@ -333,7 +651,7 @@ export function buildSyntheticEnvelope(
         ],
         records: baseRecords,
         limitations: [
-          'Evidence incomplete: no SupportInteraction nodes or resolution timestamps are present in the synthetic demo fixture.',
+          'Evidence incomplete: no SupportInteraction nodes or resolution timestamps are present in this fixture.',
           'Offline demo fixture: start the local API and import support interaction logs for full resolution tracking.',
         ],
         generatedAt: new Date().toISOString(),

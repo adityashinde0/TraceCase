@@ -17,6 +17,9 @@ TraceCaseData/
 cases/
 data/cases/
 !data/cases/case-alpha-seed/
+data/backups/
+data/recovery/
+apps/local-api/data/
 sources/
 exports/
 *.rl

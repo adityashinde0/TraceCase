@@ -26,10 +26,19 @@ function IconShield({ size = 16, className = '' }: { size?: number; className?: 
   );
 }
 
-function IconCheck({ size = 14, className = '' }: { size?: number; className?: string }) {
+function IconCheck({ size = 14, className = '', style = {} }: { size?: number; className?: string; style?: React.CSSProperties }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className} style={{ display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className} style={{ display: 'inline-block', verticalAlign: 'middle', ...style }}>
       <polyline points="20 6 9 17 4 12" />
+    </svg>
+  );
+}
+
+function IconX({ size = 14, className = '', style = {} }: { size?: number; className?: string; style?: React.CSSProperties }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className} style={{ display: 'inline-block', verticalAlign: 'middle', ...style }}>
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
     </svg>
   );
 }
@@ -50,11 +59,7 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
     setActiveTab(sectionId as 'overview' | 'features' | 'usecases' | 'docs' | 'pricing');
     const el = document.getElementById(`${sectionId}-section`);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
-      const wrapper = document.querySelector('.tc-landing-wrapper');
-      if (wrapper) {
-        wrapper.scrollTo({ top: el.offsetTop - 40, behavior: 'smooth' });
-      }
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
@@ -504,8 +509,8 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '20px' }}>
               <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', padding: '16px' }}>
-                <div style={{ fontWeight: 700, color: '#dc2626', fontSize: '0.88rem', marginBottom: '6px' }}>
-                  ❌ Traditional Post-Mortem (4.5 Hours)
+                <div style={{ fontWeight: 700, color: '#dc2626', fontSize: '0.88rem', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <IconX size={15} style={{ color: '#dc2626' }} /> Traditional Post-Mortem (4.5 Hours)
                 </div>
                 <p style={{ margin: 0, fontSize: '0.84rem', color: '#7f1d1d', lineHeight: 1.5 }}>
                   Support checks Zendesk. Product checks Jira. Sales checks Salesforce notes. The reports contradict each other. The executive summary is an ungrounded guess with zero ticket citations.
@@ -513,8 +518,8 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
               </div>
 
               <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '16px' }}>
-                <div style={{ fontWeight: 700, color: '#16a34a', fontSize: '0.88rem', marginBottom: '6px' }}>
-                  ✅ With TraceCase & Relate (42 Seconds)
+                <div style={{ fontWeight: 700, color: '#16a34a', fontSize: '0.88rem', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <IconCheck size={15} style={{ color: '#16a34a' }} /> With TraceCase & Relate (42 Seconds)
                 </div>
                 <p style={{ margin: 0, fontSize: '0.84rem', color: '#14532d', lineHeight: 1.5 }}>
                   Relate traverses the multi-hop graph: <code>Customer</code> → <code>Complaint</code> → <code>ProductIssue</code> → <code>Release v2.4.0</code>. 100% verified citations, SHA-256 byte provenance, and an audit-ready executive export.
@@ -690,7 +695,10 @@ export function LandingPage({ onStartInvestigating, onOpenSandbox }: LandingPage
               <h4>Product</h4>
               <button onClick={() => onStartInvestigating()}>Workspace</button>
               <button onClick={() => onOpenSandbox()}>Synthetic Demo</button>
-              <button onClick={() => setActiveTab('features')}>Features</button>
+              <button onClick={() => scrollToSection('features')}>Features</button>
+              <button onClick={() => scrollToSection('usecases')}>Use Cases</button>
+              <button onClick={() => scrollToSection('docs')}>Documentation</button>
+              <button onClick={() => scrollToSection('pricing')}>Roadmap</button>
             </div>
             <div className="tc-footer-col">
               <h4>Compliance</h4>
