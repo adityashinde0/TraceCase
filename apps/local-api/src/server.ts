@@ -96,6 +96,29 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
     };
   });
 
+  // ─── User Session & Role Context ──────────────────────────────────────────
+
+  app.get('/api/v1/session', async (req) => {
+    // Read optional role header or default to authenticated operator
+    const roleHeader = (req.headers['x-tracecase-role'] as string) || 'operator';
+    const validRoles = ['operator', 'analyst', 'administrator', 'auditor'];
+    const role = validRoles.includes(roleHeader) ? roleHeader : 'operator';
+    
+    const permissionsByRole: Record<string, string[]> = {
+      operator: ['cases:read', 'cases:create', 'imports:write', 'questions:query', 'reviews:write'],
+      analyst: ['cases:read', 'questions:query', 'reviews:write', 'ai:synthesize'],
+      administrator: ['cases:read', 'cases:create', 'cases:delete', 'imports:write', 'questions:query', 'reviews:write', 'backups:manage'],
+      auditor: ['cases:read', 'audit:read', 'exports:read', 'digest:verify'],
+    };
+
+    return {
+      userId: 'usr-local-operator',
+      role,
+      permissions: permissionsByRole[role] || permissionsByRole.operator,
+      sessionCreated: new Date().toISOString(),
+    };
+  });
+
   // ─── Case Lifecycle ───────────────────────────────────────────────────────
 
   app.get('/api/v1/cases', async () => {

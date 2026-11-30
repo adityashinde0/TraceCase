@@ -255,16 +255,20 @@ export class Importer {
       relationshipsCreated += custRes.summary.relationshipsCreated;
 
       // 3. Ingest each row/record
+      const colMap = req.columnMapping || {};
       for (let idx = 0; idx < stagedFile.parsedRecords.length; idx++) {
         const item = stagedFile.parsedRecords[idx];
         const recordId = `rec-${sourceFileId}-${idx + 1}`;
+        const rawText = colMap.textColumn ? item[colMap.textColumn] : undefined;
         const text = String(
-          item.text || item.message || item.summary || item.description || JSON.stringify(item),
+          rawText || item.text || item.message || item.summary || item.description || JSON.stringify(item),
         );
+        const rawOccurredAt = colMap.occurredAtColumn ? item[colMap.occurredAtColumn] : undefined;
         const occurredAt = String(
-          item.timestamp || item.occurredAt || item.date || new Date().toISOString(),
+          rawOccurredAt || item.timestamp || item.occurredAt || item.date || new Date().toISOString(),
         );
-        const sourceType = String(item.type || item.sourceType || 'imported_record');
+        const rawSourceType = colMap.sourceTypeColumn ? item[colMap.sourceTypeColumn] : undefined;
+        const sourceType = String(rawSourceType || item.type || item.sourceType || 'imported_record');
 
         const recRes = store.query(
           `MERGE (sr:SourceRecord {recordId: $recordId})
@@ -282,9 +286,10 @@ export class Importer {
 
         // If the record represents a complaint or issue, create normalized entity
         let compId: string | null = null;
-        if (item.complaint || item.category || item.summary || item.text) {
+        const rawComplaint = colMap.complaintColumn ? item[colMap.complaintColumn] : undefined;
+        if (rawComplaint || item.complaint || item.category || item.summary || item.text) {
           compId = `comp-${sourceFileId}-${idx + 1}`;
-          const summary = String(item.complaint || item.summary || text.slice(0, 100));
+          const summary = String(rawComplaint || item.complaint || item.summary || text.slice(0, 100));
           const compRes = store.query(
             `MERGE (cp:Complaint {complaintId: $compId})
              ON CREATE SET cp.summary = $summary, cp.observedAt = $occurredAt
@@ -299,10 +304,12 @@ export class Importer {
         }
 
         // Schema-constrained entity extraction: ProductIssue
-        if (item.issueId || item.issueTitle || item.issue) {
-          const rawIssueId = String(item.issueId || item.issue || `tracker:ISSUE-${sourceFileId}-${idx + 1}`);
-          const issueId = rawIssueId.startsWith('tracker:') ? rawIssueId : `tracker:${rawIssueId}`;
-          const issueTitle = String(item.issueTitle || item.issueSummary || item.issue || `Issue ${issueId}`);
+        const rawIssueId = colMap.issueIdColumn ? item[colMap.issueIdColumn] : undefined;
+        const rawIssueTitle = colMap.issueTitleColumn ? item[colMap.issueTitleColumn] : undefined;
+        if (rawIssueId || item.issueId || item.issueTitle || item.issue) {
+          const parsedIssueId = String(rawIssueId || item.issueId || item.issue || `tracker:ISSUE-${sourceFileId}-${idx + 1}`);
+          const issueId = parsedIssueId.startsWith('tracker:') ? parsedIssueId : `tracker:${parsedIssueId}`;
+          const issueTitle = String(rawIssueTitle || item.issueTitle || item.issueSummary || item.issue || `Issue ${issueId}`);
           const issueStatus = String(item.issueStatus || item.status || 'open');
 
           const issueRes = store.query(
@@ -326,8 +333,9 @@ export class Importer {
           }
 
           // Schema-constrained entity extraction: Release
-          if (item.releaseVersion || item.version || item.release) {
-            const releaseVersion = String(item.releaseVersion || item.version || item.release);
+          const rawReleaseVersion = colMap.releaseVersionColumn ? item[colMap.releaseVersionColumn] : undefined;
+          if (rawReleaseVersion || item.releaseVersion || item.version || item.release) {
+            const releaseVersion = String(rawReleaseVersion || item.releaseVersion || item.version || item.release);
             const releasedAt = String(item.releasedAt || occurredAt);
             const relRes = store.query(
               `MERGE (rel:Release {version: $releaseVersion})

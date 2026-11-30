@@ -2,6 +2,15 @@
  * TraceCase shared contracts and type definitions
  */
 
+// User Role & Session Context
+export type UserRole = 'operator' | 'analyst' | 'administrator' | 'auditor';
+
+export interface UserSessionContext {
+  userId: string;
+  role: UserRole;
+  permissions: string[];
+}
+
 // Service Health
 export interface HealthResponse {
   status: 'ok' | 'degraded';
@@ -173,9 +182,20 @@ export interface ImportPreviewResponse {
   fileToken: string;
 }
 
+export interface ColumnMappingConfig {
+  textColumn?: string;
+  occurredAtColumn?: string;
+  sourceTypeColumn?: string;
+  complaintColumn?: string;
+  issueIdColumn?: string;
+  issueTitleColumn?: string;
+  releaseVersionColumn?: string;
+}
+
 export interface ImportCommitRequest {
   fileToken: string;
   customerId?: string;
+  columnMapping?: ColumnMappingConfig;
 }
 
 export interface ImportCommitResponse {

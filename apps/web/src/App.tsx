@@ -319,6 +319,16 @@ export function App() {
   const [importPreview, setImportPreview] = useState<ImportPreviewResponse | null>(null);
   const [importResult, setImportResult] = useState<string | null>(null);
   const [digestStatus, setDigestStatus] = useState<string | null>(null);
+  const [columnMapping, setColumnMapping] = useState<{
+    textColumn?: string;
+    occurredAtColumn?: string;
+    sourceTypeColumn?: string;
+    complaintColumn?: string;
+    issueIdColumn?: string;
+  }>({});
+
+  // Role-Based Context State (Operator / Analyst / Administrator / Auditor)
+  const [userRole, setUserRole] = useState<'operator' | 'analyst' | 'administrator' | 'auditor'>('operator');
 
   // New Case / Review Notes / Delete Case modal state
   const [newCaseName, setNewCaseName] = useState('');
@@ -992,10 +1002,14 @@ function getCaseForCustomer(
     try {
       const res = await fetch(`/api/v1/cases/${activeCaseId}/imports/commit`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-tracecase-role': userRole,
+        },
         body: JSON.stringify({
           fileToken: importPreview.fileToken,
           customerId: customerId.trim() || 'crm:acct-104',
+          columnMapping,
         }),
       });
       if (res.ok) {
@@ -1584,6 +1598,22 @@ function getCaseForCustomer(
                 <span>Evidence-backed investigation</span>
                 <span>·</span>
                 <span>{envelope ? `${envelope.records.length} source records cited` : 'Allowlisted Cypher Query'}</span>
+                <span>·</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <span style={{ fontSize: '0.76rem', color: '#64748b' }}>Role:</span>
+                  <select
+                    className="form-select"
+                    style={{ padding: '2px 6px', fontSize: '0.74rem', maxWidth: '120px', background: '#f1f5f9', fontWeight: 600 }}
+                    value={userRole}
+                    onChange={(e) => setUserRole(e.target.value as any)}
+                    aria-label="Select session role"
+                  >
+                    <option value="operator">Operator</option>
+                    <option value="analyst">Analyst</option>
+                    <option value="administrator">Administrator</option>
+                    <option value="auditor">Auditor</option>
+                  </select>
+                </span>
                 <span>·</span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                   <span>Customer:</span>
@@ -2503,6 +2533,89 @@ function getCaseForCustomer(
                   <pre className="code-block" style={{ maxHeight: '180px', marginBottom: '14px' }}>
                     {JSON.stringify(importPreview.sampleRecords, null, 2)}
                   </pre>
+
+                  {/* Interactive Column Mapping UI */}
+                  {importPreview.detectedFields && importPreview.detectedFields.length > 0 && (
+                    <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '14px', marginBottom: '14px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+                        <h4 style={{ fontSize: '0.86rem', fontWeight: 700, color: '#1e293b', margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <IconCheck size={14} /> Interactive Column Mapping
+                        </h4>
+                        <span style={{ fontSize: '0.72rem', background: '#e0f2fe', color: '#0369a1', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
+                          Auto-mapped + Custom Override
+                        </span>
+                      </div>
+                      <p style={{ fontSize: '0.78rem', color: '#64748b', marginBottom: '12px' }}>
+                        Confirm which source fields bind to Relate entity attributes for this import:
+                      </p>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+                        <div>
+                          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                            Record Text / Message
+                          </label>
+                          <select
+                            className="form-select"
+                            style={{ width: '100%', fontSize: '0.76rem', padding: '4px 8px' }}
+                            value={columnMapping.textColumn || ''}
+                            onChange={(e) => setColumnMapping((prev) => ({ ...prev, textColumn: e.target.value || undefined }))}
+                          >
+                            <option value="">(Default Auto-detect)</option>
+                            {importPreview.detectedFields.map((f) => (
+                              <option key={f} value={f}>{f}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                            Occurred Timestamp
+                          </label>
+                          <select
+                            className="form-select"
+                            style={{ width: '100%', fontSize: '0.76rem', padding: '4px 8px' }}
+                            value={columnMapping.occurredAtColumn || ''}
+                            onChange={(e) => setColumnMapping((prev) => ({ ...prev, occurredAtColumn: e.target.value || undefined }))}
+                          >
+                            <option value="">(Default Auto-detect)</option>
+                            {importPreview.detectedFields.map((f) => (
+                              <option key={f} value={f}>{f}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                            Complaint / Category
+                          </label>
+                          <select
+                            className="form-select"
+                            style={{ width: '100%', fontSize: '0.76rem', padding: '4px 8px' }}
+                            value={columnMapping.complaintColumn || ''}
+                            onChange={(e) => setColumnMapping((prev) => ({ ...prev, complaintColumn: e.target.value || undefined }))}
+                          >
+                            <option value="">(Default Auto-detect)</option>
+                            {importPreview.detectedFields.map((f) => (
+                              <option key={f} value={f}>{f}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                            Product Issue ID
+                          </label>
+                          <select
+                            className="form-select"
+                            style={{ width: '100%', fontSize: '0.76rem', padding: '4px 8px' }}
+                            value={columnMapping.issueIdColumn || ''}
+                            onChange={(e) => setColumnMapping((prev) => ({ ...prev, issueIdColumn: e.target.value || undefined }))}
+                          >
+                            <option value="">(Default Auto-detect)</option>
+                            {importPreview.detectedFields.map((f) => (
+                              <option key={f} value={f}>{f}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   <button className="btn-success" onClick={handleImportCommit}>
                     Confirm & Ingest into Relate Graph
