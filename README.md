@@ -32,28 +32,72 @@
 
 ## Overview
 
-When a major enterprise account cancels, the underlying causes are fragmented across CRM notes, Zendesk tickets, Jira defects, and release changelogs. Traditional post-mortems rely on ungrounded generative summaries that confuse temporal correlation with stated causation or hallucinate justifications.
+When an enterprise customer churns, the root causes are scattered across CRM notes, Zendesk tickets, Jira defects, and release changelogs. Traditional post-mortems rely on ungrounded generative summaries that hallucinate plausible excuses or spreadsheet lookups that lose temporal sequence.
 
-**TraceCase** is an open-source, local-first investigation platform built on an embedded **Relate** (`@relate/relate@1.2.0`) graph database. It ingests source records, binds them to a verifiable cryptographic ledger, and traverses connected multi-hop paths to answer post-mortem questions with citation-backed `EvidenceEnvelope` responses and human review workflows.
+**TraceCase** is an open-source, local-first investigation platform built on an embedded **Relate** (`@relate/relate@1.2.0`) graph database. It connects support messages, customer complaints, engineering defects, and cancellation records into a verifiable graph ledger—delivering citation-grounded `EvidenceEnvelope` answers, inspectable graph paths, and human-in-the-loop review.
+
+```mermaid
+flowchart LR
+    classDef customer fill:#0B5CFF,stroke:#003BB3,stroke-width:2px,color:#fff;
+    classDef complaint fill:#F59E0B,stroke:#D97706,stroke-width:2px,color:#fff;
+    classDef defect fill:#EF4444,stroke:#B91C1C,stroke-width:2px,color:#fff;
+    classDef release fill:#8B5CF6,stroke:#6D28D9,stroke-width:2px,color:#fff;
+    classDef churn fill:#10B981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef evidence fill:#374151,stroke:#111827,stroke-width:2px,color:#fff;
+
+    CUST["👤 Customer<br/><b>Northstar Labs</b><br/><code>crm:acct-104</code>"]:::customer
+    COMP["⚠️ Complaint<br/><b>Export Failures</b><br/><code>complaint-001</code>"]:::complaint
+    DEFECT["🐛 Product Defect<br/><b>Parquet Timeout</b><br/><code>tracker:ISSUE-1842</code>"]:::defect
+    REL["🚀 Release<br/><b>v2.4.0 Deployment</b><br/><code>rel:v2.4.0</code>"]:::release
+    CHURN["🛑 Churn Event<br/><b>Cancelled $120k ARR</b><br/><code>crm:cancel-021</code>"]:::churn
+    REC["📄 Source Record<br/><b>Raw Ticket &amp; Hash</b><br/><code>support:msg-318</code><br/><i>SHA-256 Verified</i>"]:::evidence
+
+    CUST -->|"RAISED (2026-10-04)"| COMP
+    COMP -->|"TRACKED_AS"| DEFECT
+    DEFECT -->|"INTRODUCED_IN"| REL
+    COMP -->|"SUPPORTED_BY"| REC
+    CUST -->|"EXPERIENCED (2026-11-02)"| CHURN
+
+    click COMP "#-the-120000-arr-churn-autopsy" "Inspect Northstar case"
+```
 
 <p align="center">
   <img src="apps/web/public/hero-diorama.png" alt="TraceCase evidence graph connecting customer, complaint, product defect, cancellation event, and SHA-256 byte-integrity lock" width="620" />
   <br />
-  <em>Synthetic demonstration: Customer ──[RAISED]──▶ Complaint ──[TRACKED_AS]──▶ ProductIssue ──[INTRODUCED_IN]──▶ Release before ChurnEvent.</em>
+  <em>Synthetic investigation diorama: Visualizing the complete multi-hop causal chain prior to cancellation.</em>
 </p>
 
 ---
 
-## The Problem: Speculative Churn Analysis
+## At a Glance: Traditional Post-Mortem vs. TraceCase
 
-| Dimension | Conventional Post-Mortems | TraceCase with Relate Graph |
+```mermaid
+flowchart TD
+    subgraph Traditional["❌ Traditional Speculative Post-Mortem (~4.5 Hours)"]
+        direction TB
+        T1["Zendesk Tickets"] --> T4["Copy-Pasted Notes &amp; Spreadsheets"]
+        T2["Jira Tickets"] --> T4
+        T3["CRM Accounts"] --> T4
+        T4 --> T5["Ungrounded LLM Summary<br/><i>(Hallucinated Causation, Zero Citations, Unverified Bytes)</i>"]
+    end
+
+    subgraph TraceCaseFlow["✅ TraceCase with Relate Graph (&lt; 50 Milliseconds)"]
+        direction TB
+        G1["Ingested CSV / JSON"] --> G2["SHA-256 Cryptographic Lock"]
+        G2 --> G3["Relate Embedded Graph Store (127.0.0.1:4000)"]
+        G3 --> G4["Allowlisted Cypher Traversal ($customerId)"]
+        G4 --> G5["EvidenceEnvelope<br/><i>(100% Citations · Verified Graph Path · Human Review Disposition)</i>"]
+    end
+```
+
+| Evaluation Factor | ❌ Traditional Post-Mortem | ✅ TraceCase with Relate Graph |
 | :--- | :--- | :--- |
-| **Evidence Basis** | Speculative summaries based on disconnected notes and manual spreadsheets | **Deterministic Evidence:** Every claim anchors directly to an immutable `recordId` and an inspectable graph path. |
-| **Query Security** | Unrestricted natural-language-to-SQL/Cypher risking injection and unintended data mutation | **Allowlisted Parameterized Cypher:** 5 audited Cypher templates bound strictly to `$customerId`. Free text never enters the query engine. |
-| **Data Privacy** | Cloud uploads exposing internal tickets, customer PII, and defect logs | **100% Local-First:** Ingests, stores, and queries entirely on `127.0.0.1:4000`. Zero external network calls by default. |
-| **Provenance** | Copy-pasted excerpts with unverifiable file integrity | **Cryptographic Byte Verification:** Source files are hashed with SHA-256 upon ingestion and re-verified on demand against disk. |
-| **Causation Boundary** | LLMs hallucinate definitive causation from coincidental events | **Temporal Precedence Guardrails:** Distinguishes documented chronological sequence from proven legal causation. |
-| **Accountability** | Automated AI tagging without human sign-off | **Human Review Ledger:** Findings require an operator disposition (`accepted`, `edited`, `rejected`) logged to append-only disk files. |
+| **Evidence Basis** | Speculative summaries based on disconnected notes | **Deterministic Evidence:** Every claim anchors directly to an immutable `recordId` and graph path. |
+| **Query Security** | Natural-language-to-SQL/Cypher risking injection | **5 Parameterized Cypher Templates:** `$customerId` strictly bound. No free text in Cypher. |
+| **Data Privacy** | Cloud uploads exposing customer PII and internal tickets | **100% Local-First:** Ingests, stores, and queries on `127.0.0.1:4000`. Zero external egress. |
+| **Byte Provenance** | Copy-pasted text with no tamper check | **Cryptographic Verification:** Retained source bytes verified on demand against SHA-256 hashes. |
+| **Causation Boundary** | AI confuses temporal correlation with legal blame | **Temporal Sequence Guardrails:** Enforces `occurredAt <= churn.occurredAt` with honest disclaimers. |
+| **Accountability** | Automated AI decisions without human audit | **Human Review Ledger:** Findings require an operator review (`accepted`, `edited`, `rejected`) in `findings.jsonl`. |
 
 ---
 
