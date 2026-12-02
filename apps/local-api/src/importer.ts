@@ -90,6 +90,24 @@ function parseCSV(text: string): Array<Record<string, unknown>> {
   return records;
 }
 
+/** Safely read an own, non-nullish property from a record by mapped column name */
+function getMappedValue(item: Record<string, unknown>, mappedCol?: string): unknown {
+  if (!mappedCol || !Object.hasOwn(item, mappedCol)) return undefined;
+  const val = item[mappedCol];
+  return val !== undefined && val !== null ? val : undefined;
+}
+
+/** Safely read the first own, non-nullish property among candidate keys */
+function getOwnDefined(item: Record<string, unknown>, keys: string[]): unknown {
+  for (const key of keys) {
+    if (Object.hasOwn(item, key)) {
+      const val = item[key];
+      if (val !== undefined && val !== null) return val;
+    }
+  }
+  return undefined;
+}
+
 export class Importer {
   private staged = new Map<string, StagedFile>();
   private caseManager: CaseManager;
@@ -163,7 +181,15 @@ export class Importer {
       }
     }
 
-    const detectedFields = parsedRecords.length > 0 ? Object.keys(parsedRecords[0]) : [];
+    const fieldSet = new Set<string>();
+    for (const rec of parsedRecords) {
+      if (rec && typeof rec === 'object' && !Array.isArray(rec)) {
+        for (const key of Object.keys(rec)) {
+          fieldSet.add(key);
+        }
+      }
+    }
+    const detectedFields = Array.from(fieldSet);
     const fileToken = `staged-${crypto.randomUUID()}`;
 
     this.staged.set(fileToken, {
@@ -257,18 +283,39 @@ export class Importer {
       // 3. Ingest each row/record
       const colMap = req.columnMapping || {};
       for (let idx = 0; idx < stagedFile.parsedRecords.length; idx++) {
-        const item = stagedFile.parsedRecords[idx];
+        const rawItem = stagedFile.parsedRecords[idx];
+        const item: Record<string, unknown> =
+          rawItem && typeof rawItem === 'object' && !Array.isArray(rawItem)
+            ? rawItem
+            : { text: String(rawItem) };
         const recordId = `rec-${sourceFileId}-${idx + 1}`;
-        const rawText = colMap.textColumn ? item[colMap.textColumn] : undefined;
-        const text = String(
-          rawText || item.text || item.message || item.summary || item.description || JSON.stringify(item),
-        );
-        const rawOccurredAt = colMap.occurredAtColumn ? item[colMap.occurredAtColumn] : undefined;
-        const occurredAt = String(
-          rawOccurredAt || item.timestamp || item.occurredAt || item.date || new Date().toISOString(),
-        );
-        const rawSourceType = colMap.sourceTypeColumn ? item[colMap.sourceTypeColumn] : undefined;
-        const sourceType = String(rawSourceType || item.type || item.sourceType || 'imported_record');
+
+        const mappedText = getMappedValue(item, colMap.textColumn);
+        const fallbackText = getOwnDefined(item, ['text', 'message', 'summary', 'description']);
+        const text =
+          mappedText !== undefined
+            ? String(mappedText)
+            : fallbackText !== undefined
+              ? String(fallbackText)
+              : JSON.stringify(item);
+
+        const mappedOccurredAt = getMappedValue(item, colMap.occurredAtColumn);
+        const fallbackOccurredAt = getOwnDefined(item, ['timestamp', 'occurredAt', 'date']);
+        const occurredAt =
+          mappedOccurredAt !== undefined
+            ? String(mappedOccurredAt)
+            : fallbackOccurredAt !== undefined
+              ? String(fallbackOccurredAt)
+              : new Date().toISOString();
+
+        const mappedSourceType = getMappedValue(item, colMap.sourceTypeColumn);
+        const fallbackSourceType = getOwnDefined(item, ['type', 'sourceType']);
+        const sourceType =
+          mappedSourceType !== undefined
+            ? String(mappedSourceType)
+            : fallbackSourceType !== undefined
+              ? String(fallbackSourceType)
+              : 'imported_record';
 
         const recRes = store.query(
           `MERGE (sr:SourceRecord {recordId: $recordId})
@@ -286,10 +333,14 @@ export class Importer {
 
         // If the record represents a complaint or issue, create normalized entity
         let compId: string | null = null;
-        const rawComplaint = colMap.complaintColumn ? item[colMap.complaintColumn] : undefined;
-        if (rawComplaint || item.complaint || item.category || item.summary || item.text) {
+        const mappedComplaint = getMappedValue(item, colMap.complaintColumn);
+        const fallbackComplaint = colMap.complaintColumn
+          ? undefined
+          : getOwnDefined(item, ['complaint', 'category', 'summary', 'text']);
+        const complaintVal = mappedComplaint !== undefined ? mappedComplaint : fallbackComplaint;
+        if (complaintVal !== undefined && String(complaintVal).trim() !== '') {
           compId = `comp-${sourceFileId}-${idx + 1}`;
-          const summary = String(rawComplaint || item.complaint || item.summary || text.slice(0, 100));
+          const summary = String(complaintVal);
           const compRes = store.query(
             `MERGE (cp:Complaint {complaintId: $compId})
              ON CREATE SET cp.summary = $summary, cp.observedAt = $occurredAt
@@ -304,13 +355,40 @@ export class Importer {
         }
 
         // Schema-constrained entity extraction: ProductIssue
-        const rawIssueId = colMap.issueIdColumn ? item[colMap.issueIdColumn] : undefined;
-        const rawIssueTitle = colMap.issueTitleColumn ? item[colMap.issueTitleColumn] : undefined;
-        if (rawIssueId || item.issueId || item.issueTitle || item.issue) {
-          const parsedIssueId = String(rawIssueId || item.issueId || item.issue || `tracker:ISSUE-${sourceFileId}-${idx + 1}`);
+        let createdIssueId: string | null = null;
+        const mappedIssueId = getMappedValue(item, colMap.issueIdColumn);
+        const mappedIssueTitle = getMappedValue(item, colMap.issueTitleColumn);
+        const hasUnmappedIssue =
+          !colMap.issueIdColumn &&
+          !colMap.issueTitleColumn &&
+          getOwnDefined(item, ['issueId', 'issueTitle', 'issue']) !== undefined;
+        if (
+          (mappedIssueId !== undefined && String(mappedIssueId).trim() !== '') ||
+          (mappedIssueTitle !== undefined && String(mappedIssueTitle).trim() !== '') ||
+          hasUnmappedIssue
+        ) {
+          const fallbackIssueId = colMap.issueIdColumn
+            ? undefined
+            : getOwnDefined(item, ['issueId', 'issue']);
+          const rawIssueIdVal = mappedIssueId !== undefined ? mappedIssueId : fallbackIssueId;
+          const parsedIssueId =
+            rawIssueIdVal !== undefined && String(rawIssueIdVal).trim() !== ''
+              ? String(rawIssueIdVal)
+              : `tracker:ISSUE-${sourceFileId}-${idx + 1}`;
           const issueId = parsedIssueId.startsWith('tracker:') ? parsedIssueId : `tracker:${parsedIssueId}`;
-          const issueTitle = String(rawIssueTitle || item.issueTitle || item.issueSummary || item.issue || `Issue ${issueId}`);
-          const issueStatus = String(item.issueStatus || item.status || 'open');
+          createdIssueId = issueId;
+
+          const fallbackIssueTitle = colMap.issueTitleColumn
+            ? undefined
+            : getOwnDefined(item, ['issueTitle', 'issueSummary', 'issue']);
+          const rawIssueTitleVal =
+            mappedIssueTitle !== undefined ? mappedIssueTitle : fallbackIssueTitle;
+          const issueTitle =
+            rawIssueTitleVal !== undefined && String(rawIssueTitleVal).trim() !== ''
+              ? String(rawIssueTitleVal)
+              : `Issue ${issueId}`;
+          const rawIssueStatus = getOwnDefined(item, ['issueStatus', 'status']);
+          const issueStatus = rawIssueStatus !== undefined ? String(rawIssueStatus) : 'open';
 
           const issueRes = store.query(
             `MERGE (iss:ProductIssue {issueId: $issueId})
@@ -333,10 +411,16 @@ export class Importer {
           }
 
           // Schema-constrained entity extraction: Release
-          const rawReleaseVersion = colMap.releaseVersionColumn ? item[colMap.releaseVersionColumn] : undefined;
-          if (rawReleaseVersion || item.releaseVersion || item.version || item.release) {
-            const releaseVersion = String(rawReleaseVersion || item.releaseVersion || item.version || item.release);
-            const releasedAt = String(item.releasedAt || occurredAt);
+          const mappedReleaseVersion = getMappedValue(item, colMap.releaseVersionColumn);
+          const fallbackReleaseVersion = colMap.releaseVersionColumn
+            ? undefined
+            : getOwnDefined(item, ['releaseVersion', 'version', 'release']);
+          const releaseVersionVal =
+            mappedReleaseVersion !== undefined ? mappedReleaseVersion : fallbackReleaseVersion;
+          if (releaseVersionVal !== undefined && String(releaseVersionVal).trim() !== '') {
+            const releaseVersion = String(releaseVersionVal);
+            const rawReleasedAt = getOwnDefined(item, ['releasedAt']);
+            const releasedAt = rawReleasedAt !== undefined ? String(rawReleasedAt) : occurredAt;
             const relRes = store.query(
               `MERGE (rel:Release {version: $releaseVersion})
                ON CREATE SET rel.releaseVersion = $releaseVersion, rel.releasedAt = $releasedAt
@@ -351,20 +435,43 @@ export class Importer {
         }
 
         // Schema-constrained entity extraction: SupportInteraction
-        if (item.interactionId || sourceType === 'support_message' || sourceType === 'support_ticket') {
-          const interactionId = String(item.interactionId || `interaction-${sourceFileId}-${idx + 1}`);
-          const interStatus = String(item.status || 'open');
+        const ownInteractionId = getOwnDefined(item, ['interactionId']);
+        if (
+          ownInteractionId !== undefined ||
+          sourceType === 'support_message' ||
+          sourceType === 'support_ticket'
+        ) {
+          const interactionId =
+            ownInteractionId !== undefined
+              ? String(ownInteractionId)
+              : `interaction-${sourceFileId}-${idx + 1}`;
+          const ownStatus = getOwnDefined(item, ['status']);
+          const interStatus = ownStatus !== undefined ? String(ownStatus) : 'open';
+          const ownChannel = getOwnDefined(item, ['channel']);
+          const channel = ownChannel !== undefined ? String(ownChannel) : sourceType;
+          const ownSummary = getOwnDefined(item, ['summary']);
+          const interSummary = ownSummary !== undefined ? String(ownSummary) : text.slice(0, 120);
           const interRes = store.query(
             `MERGE (si:SupportInteraction {interactionId: $interactionId})
-             ON CREATE SET si.interactionId = $interactionId, si.status = $interStatus, si.openedAt = $occurredAt
+             ON CREATE SET si.interactionId = $interactionId, si.channel = $channel,
+                           si.status = $interStatus, si.occurredAt = $occurredAt, si.summary = $interSummary
              WITH si
              MATCH (cust:Customer {customerId: $customerId}), (sr:SourceRecord {recordId: $recordId})
              MERGE (cust)-[:HAD_INTERACTION]->(si)
              MERGE (si)-[:SUPPORTED_BY]->(sr)`,
-            { interactionId, interStatus, occurredAt, customerId, recordId },
+            { interactionId, channel, interStatus, occurredAt, interSummary, customerId, recordId },
           );
           entitiesCreated += interRes.summary.nodesCreated;
           relationshipsCreated += interRes.summary.relationshipsCreated;
+
+          if (createdIssueId) {
+            const escRes = store.query(
+              `MATCH (si:SupportInteraction {interactionId: $interactionId}), (iss:ProductIssue {issueId: $issueId})
+               MERGE (si)-[:ESCALATED_TO]->(iss)`,
+              { interactionId, issueId: createdIssueId },
+            );
+            relationshipsCreated += escRes.summary.relationshipsCreated;
+          }
         }
 
         // Schema-constrained entity extraction: ChurnEvent

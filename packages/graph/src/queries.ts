@@ -181,17 +181,17 @@ export const ALLOWLISTED_INTENTS: Record<SupportedQueryIntent, QueryIntentDefini
       RETURN c.customerId AS customerId,
              c.displayName AS customerName,
              si.interactionId AS interactionId,
-             si.channel AS channel,
+             coalesce(si.channel, source.sourceType) AS channel,
              si.status AS issueStatus,
-             si.occurredAt AS sourceOccurredAt,
-             si.summary AS complaintSummary,
+             coalesce(si.occurredAt, si.openedAt) AS sourceOccurredAt,
+             coalesce(si.summary, source.text) AS complaintSummary,
              source.recordId AS sourceRecordId,
              source.sourceType AS sourceType,
              source.text AS sourceText,
              source.sourceFileId AS sourceFileId,
              issue.issueId AS issueId,
              issue.title AS issueTitle
-      ORDER BY si.occurredAt ASC
+      ORDER BY sourceOccurredAt ASC
     `,
   },
 };

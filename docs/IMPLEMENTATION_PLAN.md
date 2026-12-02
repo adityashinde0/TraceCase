@@ -1,7 +1,7 @@
 # Implementation Plan: TraceCase
 
 **Status:** Milestones 0–7 Implemented & Verified (v0.1); Milestone 8 Pilot Gates Documented  
-**Last reviewed:** 2026-11-25
+**Last reviewed:** 2026-12-02
 
 ## Delivery approach
 
@@ -32,13 +32,13 @@ Build and verify a thin, complete vertical slice before adding broad imports, AI
 
 - Automated integration spike passes (`packages/graph/test/relate-spike.test.ts`).
 - Persistence across restart and single-writer lock errors are demonstrated.
-- Active cases use directory stores; portable `.rl` CLI export (`relate clone`) remains **planned**.
+- Active cases use directory stores; portable `.rl` single-file export (`GET /api/v1/cases/:caseId/export-rl`) is implemented via embedded `RelateStore`, while standalone `relate clone` CLI export/restore remains **planned**.
 
 ## Milestone 2 — Synthetic demo and graph schema [VERIFIED]
 
 ### Work
 
-- Implemented `CURRENT_SCHEMA_VERSION = 1` and 7 uniqueness constraints in `packages/graph/src/schema.ts`.
+- Implemented `CURRENT_SCHEMA_VERSION = 1` and 9 uniqueness constraints in `packages/graph/src/schema.ts`.
 - Implemented deterministic Northstar Labs seed (`NORTHSTAR_DEMO_DATA` in `packages/graph/src/demo-seed.ts`) and `resetCaseData()`.
 - Implemented **5 allowlisted Cypher templates** (`ALLOWLISTED_INTENTS` in `packages/graph/src/queries.ts`): `documented_issues_before_churn`, `unresolved_complaint_timeline`, `repeated_linked_issues` (customer-scoped in v0.1), `release_linked_issues`, and `support_resolution_timeline`, plus no-evidence handling.
 
@@ -61,12 +61,12 @@ Build and verify a thin, complete vertical slice before adding broad imports, AI
 - Deletion requires exact `DELETE <caseId>` confirmation.
 - Lifecycle and CORS security checks pass in `apps/local-api/test/server.test.ts`.
 
-## Milestone 4 — Import and provenance [VERIFIED — AUTO-MAPPED]
+## Milestone 4 — Import and provenance [VERIFIED — AUTO-MAPPED & COLUMN MAPPING]
 
 ### Work
 
 - Implemented CSV and JSON parsing, `10 MB` limit, duplicate SHA-256 warnings, and 10-minute `fileToken` staging in `apps/local-api/src/importer.ts`.
-- Implemented auto-mapped field normalization (`text`/`message`/`summary`/`description`, `occurredAt`/`timestamp`/`date`, `sourceType`/`type`, `complaint`/`category`/`summary`). *(Interactive user column-mapping UI remains deferred.)*
+- Implemented auto-mapped field normalization (`text`/`message`/`summary`/`description`, `occurredAt`/`timestamp`/`date`, `sourceType`/`type`, `complaint`/`category`/`summary`) plus interactive `ColumnMappingConfig` override (`textColumn`, `occurredAtColumn`, `sourceTypeColumn`, `complaintColumn`, `issueIdColumn`, `issueTitleColumn`, `releaseVersionColumn`) in `apps/local-api/src/importer.ts`, `server.ts`, and `apps/web/src/App.tsx` (Sources tab & Quick Import modal).
 - Retained exact imported bytes on disk and added `POST /api/v1/cases/:caseId/imports/:sourceFileId/verify-digest`.
 
 ### Done when
@@ -95,7 +95,7 @@ Build and verify a thin, complete vertical slice before adding broad imports, AI
 
 - Implemented `GET /api/v1/cases/:caseId/export` returning `CaseExportEnvelope` JSON with review states, citations, source SHA-256 digests, local timezone, and non-causality / non-admissibility disclaimers.
 - Implemented verified directory-store backup (`POST /api/v1/cases/:caseId/backup`) and recovery-preserving restore (`POST /api/v1/cases/:caseId/restore`).
-- Implemented board-ready Executive HTML Report export (`apps/web/src/utils/executiveReport.ts`) with XSS protection and evidence-grounded dynamic ARR, plus portable Relate `.rl` single-file export (`GET /api/v1/cases/:caseId/export-rl`).
+- Implemented board-ready Executive HTML Report export (`apps/web/src/utils/executiveReport.ts`) with XSS protection and evidence-grounded dynamic ARR, plus portable Relate `.rl` single-file export (`GET /api/v1/cases/:caseId/export-rl`, exporting nodes and relationships with properties into `cases/<caseId>/exports/`).
 - **Deferred items:** Export redaction preview UI and automated multi-tenant cloud sync.
 
 ### Done when
@@ -107,7 +107,7 @@ Build and verify a thin, complete vertical slice before adding broad imports, AI
 ### Work
 
 - Implemented `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) disabled by default (`AI_ADAPTER_ENABLED=true` required), with normalized prompt-injection filtering across questions and untrusted source records, and `evidenceRecordIds` grounding validation against Relate.
-- Exposed via opt-in `POST /api/v1/cases/:caseId/ai-synthesis` (`userOptIn: true` required) and interactive UI Grounded AI Synthesis card with deterministic local synthesis (zero external model calls).
+- Exposed via opt-in `POST /api/v1/cases/:caseId/ai-synthesis` (`AI_ADAPTER_ENABLED=true` and `userOptIn: true` required; synthesizes only persisted findings from `findings.jsonl`) and interactive UI Grounded AI Synthesis card with deterministic local synthesis (zero external model calls).
 
 ### Done when
 

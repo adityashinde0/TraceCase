@@ -1,7 +1,7 @@
 # Quality Assurance and Evaluation Plan
 
 **Status:** Implemented backend unit/integration suite + ongoing verification plan  
-**Last reviewed:** 2026-11-25
+**Last reviewed:** 2026-12-02
 
 ## 1. Quality goals
 
@@ -15,7 +15,7 @@ Run from the repository root:
 npm run typecheck   # tsc --noEmit across all 4 workspaces
 npm run lint        # ESLint across {apps,packages}/**/*.{ts,tsx}
 npm run build       # tsc / Vite production builds across all 4 workspaces
-npm test            # tsx --test suites in @tracecase/graph and @tracecase/local-api
+npm test            # tsx --test suites in @tracecase/graph, @tracecase/local-api, and @tracecase/web
 ```
 
 ### Automated test suites present in v0.1
@@ -24,13 +24,14 @@ npm test            # tsx --test suites in @tracecase/graph and @tracecase/local
 |---|---|---|
 | `@tracecase/graph` | `packages/graph/test/relate-spike.test.ts` | `:memory:` queries, directory-store persistence across reopen, transaction commit/rollback, single-writer lock error, malformed Cypher error, missing read-only store error |
 | `@tracecase/graph` | `packages/graph/test/relate-schema-demo.test.ts` | Schema init, deterministic Northstar demo seed, idempotence, intent matching/rejection, evidence-grounded `EvidenceEnvelope`, honest no-evidence envelope, `resetCaseData()` |
-| `@tracecase/local-api` | `apps/local-api/test/server.test.ts` | Health, case create/list, demo seed, question query, citation record lookup, finding review (`accepted` + `userNotes`), JSON import preview/commit, SHA-256 digest verify, JSON export, directory-store backup/restore, `DELETE <caseId>` confirmation, strict CORS (`5173` allowed, external origin blocked) |
+| `@tracecase/local-api` | `apps/local-api/test/server.test.ts` | Health, case create/list, demo seed, question query, citation record lookup, finding review (`accepted` + `userNotes`), `AI_ADAPTER_ENABLED` gating & persisted-only `ai-synthesis`, JSON/CSV import preview/commit (including `columnMapping` and `SupportInteraction` timeline alignment), SHA-256 digest verify, JSON export, `.rl` export (nodes + relationships preserved on reopen and cleaned up on `deleteCase`), directory-store backup/restore, `DELETE <caseId>` confirmation, strict CORS (`5173` allowed, external origin blocked) |
 | `@tracecase/local-api` | `apps/local-api/test/ai-adapter.test.ts` | Default-disabled `AiAdapter`, normalized prompt-injection refusal, grounded claim counting, non-causality warning |
+| `@tracecase/web` | `apps/web/test/*.test.mjs` | Demo data fallback (`demo-data.test.mjs`), Executive HTML report XSS/grounding (`executive-report.test.mjs`), local font stack / no external Google Fonts (`index-css.test.mjs`) |
 
 ### Coverage not yet automated in v0.1
 
-- **`@tracecase/web`:** No automated UI unit/component or browser E2E test script exists yet (`apps/web/package.json` has `dev`, `build`, `preview`, `typecheck` only).
-- **`.rl` clone/restore tests:** Not automated (CLI `.rl` export is not yet implemented).
+- **`@tracecase/web` UI/E2E tests:** Helper/asset unit checks exist in `apps/web/test/*.test.mjs` (`demo-data.test.mjs`, `executive-report.test.mjs`, `index-css.test.mjs`), while interactive React component rendering and browser E2E tests are not yet automated.
+- **Relate CLI `.rl` clone/restore tests:** Embedded `GET /api/v1/cases/:caseId/export-rl` and `.rl` reopen verification are automated in `apps/local-api/test/server.test.ts`; standalone `relate clone` CLI export/restore is not yet implemented or automated.
 - **Schema migration tests:** Not automated (`CURRENT_SCHEMA_VERSION = 1` only; no v2 migration exists yet).
 - **Laptop performance benchmarks:** Not automated or baselined across varying dataset sizes.
 - **Relate CLI version pinning:** `@relate/relate@1.2.0` is pinned in `packages/graph/package.json` and `package-lock.json`, while the standalone Relate CLI binary is not installed or pinned by the repo.
