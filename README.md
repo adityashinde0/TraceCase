@@ -37,6 +37,10 @@
     <a href="#-api-reference">API</a> •
     <a href="#-documentation">Docs</a>
   </p>
+
+  <br />
+
+  <img src="apps/web/public/landing-page.jpg" alt="TraceCase Landing Page" width="840" />
 </div>
 
 ---

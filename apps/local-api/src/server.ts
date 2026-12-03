@@ -13,6 +13,7 @@ import {
   VALID_FINDING_STATUSES,
   AiSynthesisRequest,
   AiSynthesisResponse,
+  ImportCommitRequest,
 } from '@tracecase/contracts';
 import { executeQuestionQuery, matchQuestionIntent, ALLOWLISTED_INTENTS } from '@tracecase/graph';
 import { CaseManager } from './case-manager.js';
@@ -93,29 +94,6 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
       activeCaseId: null,
       relateVersion: '1.2.0',
       timestamp: new Date().toISOString(),
-    };
-  });
-
-  // ─── User Session & Role Context ──────────────────────────────────────────
-
-  app.get('/api/v1/session', async (req) => {
-    // Read optional role header or default to authenticated operator
-    const roleHeader = (req.headers['x-tracecase-role'] as string) || 'operator';
-    const validRoles = ['operator', 'analyst', 'administrator', 'auditor'];
-    const role = validRoles.includes(roleHeader) ? roleHeader : 'operator';
-    
-    const permissionsByRole: Record<string, string[]> = {
-      operator: ['cases:read', 'cases:create', 'imports:write', 'questions:query', 'reviews:write'],
-      analyst: ['cases:read', 'questions:query', 'reviews:write', 'ai:synthesize'],
-      administrator: ['cases:read', 'cases:create', 'cases:delete', 'imports:write', 'questions:query', 'reviews:write', 'backups:manage'],
-      auditor: ['cases:read', 'audit:read', 'exports:read', 'digest:verify'],
-    };
-
-    return {
-      userId: 'usr-local-operator',
-      role,
-      permissions: permissionsByRole[role] || permissionsByRole.operator,
-      sessionCreated: new Date().toISOString(),
     };
   });
 
@@ -280,7 +258,7 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
 
   app.post<{
     Params: { caseId: string };
-    Body: { fileToken: string; customerId?: string };
+    Body: ImportCommitRequest;
   }>(
     '/api/v1/cases/:caseId/imports/commit',
     {
@@ -291,6 +269,19 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
           properties: {
             fileToken: { type: 'string', minLength: 1, maxLength: 100 },
             customerId: { type: 'string', maxLength: 200 },
+            columnMapping: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                textColumn: { type: 'string', maxLength: 200 },
+                occurredAtColumn: { type: 'string', maxLength: 200 },
+                sourceTypeColumn: { type: 'string', maxLength: 200 },
+                complaintColumn: { type: 'string', maxLength: 200 },
+                issueIdColumn: { type: 'string', maxLength: 200 },
+                issueTitleColumn: { type: 'string', maxLength: 200 },
+                releaseVersionColumn: { type: 'string', maxLength: 200 },
+              },
+            },
           },
         },
       },
@@ -559,19 +550,23 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
         });
       }
 
+      if (process.env.AI_ADAPTER_ENABLED === 'false') {
+        return reply.code(403).send({
+          error: 'AI_ADAPTER_DISABLED',
+          message: 'AI Adapter is disabled by configuration (AI_ADAPTER_ENABLED=false).',
+        });
+      }
+
+      const adapter = new AiAdapter({ enabled: true });
+
       let targetEnvelope: EvidenceEnvelope | null = null;
       const findings = caseManager.loadFindings(caseId);
       if (findingId) {
         targetEnvelope = findings.get(findingId) || null;
-      } else if (envelope?.findingId) {
-        targetEnvelope = findings.get(envelope.findingId) || null;
-      }
-
-      if (!targetEnvelope && envelope && Array.isArray(envelope.claims)) {
-        targetEnvelope = envelope;
-      }
-
-      if (!targetEnvelope && findings.size > 0) {
+      } else if (envelope) {
+        // Reject unpersisted client-supplied envelopes; only synthesize persisted findings.
+        targetEnvelope = envelope.findingId ? findings.get(envelope.findingId) || null : null;
+      } else if (findings.size > 0) {
         const allFindings = Array.from(findings.values());
         targetEnvelope = allFindings[allFindings.length - 1];
       }
@@ -579,12 +574,11 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
       if (!targetEnvelope) {
         return reply.code(404).send({
           error: 'ENVELOPE_NOT_FOUND',
-          message: 'Evidence envelope could not be located in case findings for synthesis.',
+          message: 'Persisted evidence envelope could not be located in findings.jsonl for synthesis.',
         });
       }
 
       try {
-        const adapter = new AiAdapter({ enabled: true });
         const result = await adapter.summarizeFinding(targetEnvelope);
         await caseManager.logAudit(caseId, 'ai_synthesis', {
           actionDetail: 'ai_synthesis_generated',
@@ -700,28 +694,74 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
         const store = caseManager.openCaseStore(safeId);
         store.checkpoint();
 
-        const exportDir = path.join(caseManager.dataDir, 'exports', safeId);
+        const exportDir = caseManager.getExportsDir(safeId);
         fs.mkdirSync(exportDir, { recursive: true });
         const rlFilePath = path.join(exportDir, `${safeId}-${Date.now()}.rl`);
 
         const { RelateStore } = await import('@tracecase/graph');
         const exportStore = RelateStore.open(rlFilePath);
 
+        const sanitizeProps = (
+          rawProps: Record<string, unknown>,
+        ): Record<string, string | number | boolean | null> => {
+          const cleanProps: Record<string, string | number | boolean | null> = {};
+          for (const [k, v] of Object.entries(rawProps)) {
+            if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null) {
+              cleanProps[k] = v;
+            } else if (v !== undefined) {
+              cleanProps[k] = String(v);
+            }
+          }
+          return cleanProps;
+        };
+
         try {
-          const nodesRes = store.query('MATCH (n) RETURN properties(n) AS props, labels(n) AS labels');
-          for (const row of nodesRes.rows) {
-            const rawProps = (row.props || {}) as Record<string, unknown>;
-            const labels = (row.labels as string[]) || [];
-            const labelStr = labels.length > 0 ? `:${labels.join(':')}` : '';
-            const cleanProps: Record<string, string | number | boolean | null> = {};
-            for (const [k, v] of Object.entries(rawProps)) {
-              if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null) {
-                cleanProps[k] = v;
-              } else if (v !== undefined) {
-                cleanProps[k] = String(v);
+          const nodeIdMap = new Map<string, string>();
+          const nodesRes = store.query(
+            'MATCH (n) RETURN elementId(n) AS eid, labels(n) AS labels, properties(n) AS props',
+          );
+
+          exportStore.beginTransaction();
+          try {
+            for (const row of nodesRes.rows) {
+              const sourceEid = String(row.eid);
+              const rawProps = (row.props || {}) as Record<string, unknown>;
+              const labels = ((row.labels as string[]) || []).filter((l) =>
+                /^[A-Za-z_][A-Za-z0-9_]*$/.test(l),
+              );
+              const labelStr = labels.length > 0 ? `:${labels.join(':')}` : '';
+              const cleanProps = sanitizeProps(rawProps);
+              const created = exportStore.query(
+                `CREATE (n${labelStr}) SET n += $props RETURN elementId(n) AS newEid`,
+                { props: cleanProps },
+              );
+              const newEid = created.rows[0]?.newEid;
+              if (newEid !== undefined && newEid !== null) {
+                nodeIdMap.set(sourceEid, String(newEid));
               }
             }
-            exportStore.query(`CREATE (n${labelStr}) SET n += $props`, { props: cleanProps });
+
+            const relsRes = store.query(
+              'MATCH (a)-[r]->(b) RETURN elementId(a) AS startEid, elementId(b) AS endEid, type(r) AS relType, properties(r) AS props',
+            );
+            for (const row of relsRes.rows) {
+              const startEid = nodeIdMap.get(String(row.startEid));
+              const endEid = nodeIdMap.get(String(row.endEid));
+              const relType = String(row.relType || '');
+              if (!startEid || !endEid || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(relType)) {
+                continue;
+              }
+              const cleanProps = sanitizeProps((row.props || {}) as Record<string, unknown>);
+              exportStore.query(
+                `MATCH (a), (b) WHERE elementId(a) = $startId AND elementId(b) = $endId CREATE (a)-[r:${relType}]->(b) SET r += $props`,
+                { startId: startEid, endId: endEid, props: cleanProps },
+              );
+            }
+
+            exportStore.commitTransaction();
+          } catch (txErr) {
+            exportStore.rollbackTransaction();
+            throw txErr;
           }
           exportStore.checkpoint();
         } finally {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { RelateStore } from '@tracecase/graph';
 import { createServer } from '../src/server.js';
 
 test('Local API: Full case lifecycle, imports, evidence query, review, backup, and restore', async () => {
@@ -69,20 +70,76 @@ test('Local API: Full case lifecycle, imports, evidence query, review, backup, a
     const findingId = qData.evidenceEnvelope.findingId;
     const firstRecordId = qData.evidenceEnvelope.records[0].recordId;
 
-    // 5b. Grounded AI synthesis with explicit opt-in (Milestone 7)
-    const aiRes = await app.inject({
-      method: 'POST',
-      url: '/api/v1/cases/case-alpha/ai-synthesis',
-      payload: {
-        findingId,
-        userOptIn: true,
-      },
-    });
-    assert.equal(aiRes.statusCode, 200);
-    const aiData = JSON.parse(aiRes.body);
-    assert.equal(aiData.isGrounded, true);
-    assert.ok(aiData.groundedClaimCount > 0);
-    assert.ok(aiData.explanation.includes('Documented context'));
+    // 5b. Grounded AI synthesis: respects AI_ADAPTER_ENABLED=false, requires userOptIn, rejects unpersisted envelopes, works by default on persisted finding with userOptIn: true
+    const prevAiFlag = process.env.AI_ADAPTER_ENABLED;
+    try {
+      process.env.AI_ADAPTER_ENABLED = 'false';
+      const disabledAiRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/cases/case-alpha/ai-synthesis',
+        payload: {
+          findingId,
+          userOptIn: true,
+        },
+      });
+      assert.equal(disabledAiRes.statusCode, 403);
+      assert.equal(JSON.parse(disabledAiRes.body).error, 'AI_ADAPTER_DISABLED');
+
+      delete process.env.AI_ADAPTER_ENABLED;
+
+      const noOptInRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/cases/case-alpha/ai-synthesis',
+        payload: {
+          findingId,
+          userOptIn: false,
+        },
+      });
+      assert.equal(noOptInRes.statusCode, 400);
+      assert.equal(JSON.parse(noOptInRes.body).error, 'OPT_IN_REQUIRED');
+
+      const unpersistedRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/cases/case-alpha/ai-synthesis',
+        payload: {
+          userOptIn: true,
+          envelope: {
+            findingId: 'unpersisted-client-finding',
+            status: 'proposed',
+            question: 'What documented issues preceded this customer churn?',
+            intent: 'documented_issues_before_churn',
+            summary: 'Client fabricated summary',
+            claims: [{ text: 'Fabricated claim', evidenceRecordIds: [firstRecordId] }],
+            paths: [],
+            records: [],
+            limitations: [],
+            generatedAt: new Date().toISOString(),
+          },
+        },
+      });
+      assert.equal(unpersistedRes.statusCode, 404);
+      assert.equal(JSON.parse(unpersistedRes.body).error, 'ENVELOPE_NOT_FOUND');
+
+      const aiRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/cases/case-alpha/ai-synthesis',
+        payload: {
+          findingId,
+          userOptIn: true,
+        },
+      });
+      assert.equal(aiRes.statusCode, 200);
+      const aiData = JSON.parse(aiRes.body);
+      assert.equal(aiData.isGrounded, true);
+      assert.ok(aiData.groundedClaimCount > 0);
+      assert.ok(aiData.explanation.includes('Documented context'));
+    } finally {
+      if (prevAiFlag === undefined) {
+        delete process.env.AI_ADAPTER_ENABLED;
+      } else {
+        process.env.AI_ADAPTER_ENABLED = prevAiFlag;
+      }
+    }
 
     // 6. Fetch raw source record for citation drawer
     const recordRes = await app.inject({
@@ -372,7 +429,7 @@ test('P1-1 & P0-4: RFC 4180 multiline CSV import, schema extraction, and portabl
     assert.equal(backupsList.backups.length, 1);
     assert.equal(backupsList.backups[0].backupId, backupData.backupId);
 
-    // 6. Test GET /export-rl (portable Relate .rl database file export)
+    // 6. Test GET /export-rl (portable Relate .rl database file export stored in case exports dir with relationships preserved)
     const exportRlRes = await app.inject({
       method: 'GET',
       url: '/api/v1/cases/case-p1/export-rl',
@@ -381,6 +438,127 @@ test('P1-1 & P0-4: RFC 4180 multiline CSV import, schema extraction, and portabl
     const rlData = JSON.parse(exportRlRes.body);
     assert.equal(rlData.format, 'relate-bundle-rl');
     assert.ok(rlData.sizeBytes > 0);
+
+    const rlFilePath = path.join(tmpDataDir, 'cases', 'case-p1', 'exports', rlData.filename);
+    assert.ok(fs.existsSync(rlFilePath), '.rl export must be stored inside case exports directory');
+
+    const reopenedRl = RelateStore.open(rlFilePath, { readOnly: true });
+    try {
+      const nodeCountRes = reopenedRl.query('MATCH (n) RETURN count(n) AS cnt');
+      assert.ok(Number(nodeCountRes.rows[0]?.cnt || 0) > 0, 'Exported .rl must contain nodes');
+
+      const relCountRes = reopenedRl.query('MATCH ()-[r]->() RETURN count(r) AS cnt');
+      assert.ok(Number(relCountRes.rows[0]?.cnt || 0) > 0, 'Exported .rl must preserve relationships');
+
+      const trackedRes = reopenedRl.query(
+        'MATCH (:Complaint)-[r:TRACKED_AS]->(:ProductIssue) RETURN r.linkMethod AS linkMethod, r.reviewStatus AS reviewStatus',
+      );
+      assert.ok(trackedRes.rows.length > 0, 'Exported .rl must preserve TRACKED_AS relationship');
+      assert.equal(trackedRes.rows[0].linkMethod, 'imported');
+      assert.equal(trackedRes.rows[0].reviewStatus, 'proposed');
+    } finally {
+      reopenedRl.close();
+    }
+
+    // Verify deleteCase removes the .rl export inside cases/case-p1/exports
+    const delP1Res = await app.inject({
+      method: 'DELETE',
+      url: '/api/v1/cases/case-p1',
+      payload: { confirmation: 'DELETE case-p1' },
+    });
+    assert.equal(delP1Res.statusCode, 200);
+    assert.equal(fs.existsSync(rlFilePath), false, 'deleteCase must remove .rl exports');
+  } finally {
+    await app.close();
+    fs.rmSync(tmpDataDir, { recursive: true, force: true });
+  }
+});
+
+test('Regression: columnMapping schema/falsy values, detectedFields aggregation, and SupportInteraction timeline alignment', async () => {
+  const tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tracecase-mapping-test-'));
+  const app = createServer({ dataDir: tmpDataDir });
+
+  try {
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases',
+      payload: { name: 'Column Mapping & Support Timeline', caseId: 'case-mapping' },
+    });
+    assert.equal(createRes.statusCode, 201);
+
+    const records = [
+      {
+        customMsg: 0,
+        customTs: '2026-10-01T09:00:00Z',
+        customKind: 'support_ticket',
+        customSummary: 'Zero-value numeric message',
+      },
+      {
+        customMsg: 'Follow-up export timeout on v3.2.0',
+        customTs: '2026-10-02T14:30:00Z',
+        customKind: 'support_message',
+        customIssue: 'ISSUE-777',
+        customIssueTitle: 'Export crash on large CSV',
+        customRelease: 'v3.2.0',
+      },
+    ];
+
+    const previewRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases/case-mapping/imports/preview',
+      payload: {
+        filename: 'mapped_tickets.json',
+        format: 'json',
+        contentBase64: Buffer.from(JSON.stringify(records), 'utf-8').toString('base64'),
+      },
+    });
+    assert.equal(previewRes.statusCode, 200);
+    const preview = JSON.parse(previewRes.body);
+    assert.ok(preview.detectedFields.includes('customIssue'), 'detectedFields must aggregate across all records');
+    assert.ok(preview.detectedFields.includes('customRelease'));
+
+    const commitRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases/case-mapping/imports/commit',
+      payload: {
+        fileToken: preview.fileToken,
+        customerId: 'crm:acct-map',
+        columnMapping: {
+          textColumn: 'customMsg',
+          occurredAtColumn: 'customTs',
+          sourceTypeColumn: 'customKind',
+          complaintColumn: 'customSummary',
+          issueIdColumn: 'customIssue',
+          issueTitleColumn: 'customIssueTitle',
+          releaseVersionColumn: 'customRelease',
+        },
+      },
+    });
+    assert.equal(commitRes.statusCode, 200);
+    const commitData = JSON.parse(commitRes.body);
+    assert.equal(commitData.recordsImported, 2);
+
+    // Verify support_resolution_timeline returns occurredAt, channel, and summary on imported SupportInteraction nodes
+    const timelineRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/cases/case-mapping/questions',
+      payload: {
+        questionText: 'How were support issues handled?',
+        intent: 'support_resolution_timeline',
+        customerId: 'crm:acct-map',
+      },
+    });
+    assert.equal(timelineRes.statusCode, 200);
+    const tData = JSON.parse(timelineRes.body);
+    assert.equal(tData.supported, true);
+    assert.equal(tData.evidenceEnvelope.records.length, 2);
+    assert.equal(tData.evidenceEnvelope.records[0].text, '0', 'Falsy numeric 0 in mapped column must be preserved');
+    assert.equal(tData.evidenceEnvelope.records[0].occurredAt, '2026-10-01T09:00:00Z');
+    assert.equal(tData.evidenceEnvelope.records[1].occurredAt, '2026-10-02T14:30:00Z');
+    assert.ok(
+      tData.evidenceEnvelope.paths.some((p: string[]) => p.includes('tracker:ISSUE-777')),
+      'support_resolution_timeline must resolve SupportInteraction ESCALATED_TO ProductIssue',
+    );
   } finally {
     await app.close();
     fs.rmSync(tmpDataDir, { recursive: true, force: true });

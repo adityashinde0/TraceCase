@@ -6,6 +6,7 @@ import {
   EvidenceEnvelope,
   FindingStatus,
   ImportPreviewResponse,
+  ColumnMappingConfig,
   CaseExportEnvelope,
   BackupSummary,
   SourceRecord,
@@ -319,16 +320,7 @@ export function App() {
   const [importPreview, setImportPreview] = useState<ImportPreviewResponse | null>(null);
   const [importResult, setImportResult] = useState<string | null>(null);
   const [digestStatus, setDigestStatus] = useState<string | null>(null);
-  const [columnMapping, setColumnMapping] = useState<{
-    textColumn?: string;
-    occurredAtColumn?: string;
-    sourceTypeColumn?: string;
-    complaintColumn?: string;
-    issueIdColumn?: string;
-  }>({});
-
-  // Role-Based Context State (Operator / Analyst / Administrator / Auditor)
-  const [userRole, setUserRole] = useState<'operator' | 'analyst' | 'administrator' | 'auditor'>('operator');
+  const [columnMapping, setColumnMapping] = useState<ColumnMappingConfig>({});
 
   // New Case / Review Notes / Delete Case modal state
   const [newCaseName, setNewCaseName] = useState('');
@@ -532,6 +524,8 @@ function getCaseForCustomer(
     setEnvelope(null);
     setQueryMessage(null);
     setAiSynthesis(null);
+    setImportPreview(null);
+    setColumnMapping({});
     const targetCustomer = explicitCustomerId || getCustomerForCase(caseId, customerId);
     setCustomerId(targetCustomer);
 
@@ -645,7 +639,6 @@ function getCaseForCustomer(
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             findingId: targetEnvelope.findingId,
-            envelope: targetEnvelope,
             userOptIn: true,
           }),
         });
@@ -955,6 +948,7 @@ function getCaseForCustomer(
       if (res.ok) {
         const data = await res.json();
         setImportPreview(data);
+        setColumnMapping({});
         setImportResult(null);
       } else {
         const err = await res.json();
@@ -980,15 +974,24 @@ function getCaseForCustomer(
             return obj;
           });
         }
+        const fieldSet = new Set<string>();
+        for (const rec of parsedRecords) {
+          if (rec && typeof rec === 'object' && !Array.isArray(rec)) {
+            for (const key of Object.keys(rec)) {
+              fieldSet.add(key);
+            }
+          }
+        }
         const offlinePreview: ImportPreviewResponse = {
           fileToken: `offline-token-${Date.now()}`,
           detectedFormat: importFormat,
-          detectedFields: parsedRecords.length > 0 ? Object.keys(parsedRecords[0]) : ['recordId', 'sourceType', 'text'],
+          detectedFields: fieldSet.size > 0 ? Array.from(fieldSet) : ['recordId', 'sourceType', 'text'],
           recordCount: parsedRecords.length,
           sampleRecords: parsedRecords.slice(0, 5),
           warnings: ['Offline preview mode: records staged in memory (start npm run dev:api to persist in Relate).'],
         };
         setImportPreview(offlinePreview);
+        setColumnMapping({});
         setImportResult(null);
       } catch (parseErr) {
         setImportResult(`Import preview error: ${parseErr instanceof Error ? parseErr.message : 'Invalid file syntax'}`);
@@ -1004,7 +1007,6 @@ function getCaseForCustomer(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-tracecase-role': userRole,
         },
         body: JSON.stringify({
           fileToken: importPreview.fileToken,
@@ -1016,6 +1018,7 @@ function getCaseForCustomer(
         const data = await res.json();
         setImportResult(`Import committed! SHA-256: ${data.sha256} (${data.recordsImported} records).`);
         setImportPreview(null);
+        setColumnMapping({});
         selectCase(activeCaseId);
         setActionBanner({
           tone: 'info',
@@ -1035,6 +1038,7 @@ function getCaseForCustomer(
         text: `Staged ${stagedCount} records for investigation.`,
       });
       setImportPreview(null);
+      setColumnMapping({});
       setModalType(null);
     }
   };
@@ -1179,6 +1183,63 @@ function getCaseForCustomer(
       />
     );
   }
+
+  const renderColumnMappingPanel = () => {
+    if (!importPreview?.detectedFields || importPreview.detectedFields.length === 0) {
+      return null;
+    }
+
+    const mappingFields: Array<{ key: keyof ColumnMappingConfig; label: string }> = [
+      { key: 'textColumn', label: 'Record Text / Message' },
+      { key: 'occurredAtColumn', label: 'Occurred Timestamp' },
+      { key: 'sourceTypeColumn', label: 'Source Type' },
+      { key: 'complaintColumn', label: 'Complaint / Category' },
+      { key: 'issueIdColumn', label: 'Product Issue ID' },
+      { key: 'issueTitleColumn', label: 'Product Issue Title' },
+      { key: 'releaseVersionColumn', label: 'Release Version' },
+    ];
+
+    return (
+      <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '14px', marginBottom: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+          <h4 style={{ fontSize: '0.86rem', fontWeight: 700, color: '#1e293b', margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <IconCheck size={14} /> Interactive Column Mapping
+          </h4>
+          <span style={{ fontSize: '0.72rem', background: '#e0f2fe', color: '#0369a1', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
+            Auto-mapped + Custom Override
+          </span>
+        </div>
+        <p style={{ fontSize: '0.78rem', color: '#64748b', marginBottom: '12px' }}>
+          Confirm which source fields bind to Relate entity attributes for this import:
+        </p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+          {mappingFields.map(({ key, label }) => (
+            <div key={key}>
+              <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                {label}
+              </label>
+              <select
+                className="form-select"
+                style={{ width: '100%', fontSize: '0.76rem', padding: '4px 8px' }}
+                value={columnMapping[key] || ''}
+                onChange={(e) =>
+                  setColumnMapping((prev) => ({
+                    ...prev,
+                    [key]: e.target.value || undefined,
+                  }))
+                }
+              >
+                <option value="">(Default Auto-detect)</option>
+                {importPreview.detectedFields.map((f) => (
+                  <option key={f} value={f}>{f}</option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="app-container">
@@ -1598,22 +1659,6 @@ function getCaseForCustomer(
                 <span>Evidence-backed investigation</span>
                 <span>·</span>
                 <span>{envelope ? `${envelope.records.length} source records cited` : 'Allowlisted Cypher Query'}</span>
-                <span>·</span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <span style={{ fontSize: '0.76rem', color: '#64748b' }}>Role:</span>
-                  <select
-                    className="form-select"
-                    style={{ padding: '2px 6px', fontSize: '0.74rem', maxWidth: '120px', background: '#f1f5f9', fontWeight: 600 }}
-                    value={userRole}
-                    onChange={(e) => setUserRole(e.target.value as any)}
-                    aria-label="Select session role"
-                  >
-                    <option value="operator">Operator</option>
-                    <option value="analyst">Analyst</option>
-                    <option value="administrator">Administrator</option>
-                    <option value="auditor">Auditor</option>
-                  </select>
-                </span>
                 <span>·</span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                   <span>Customer:</span>
@@ -2434,7 +2479,11 @@ function getCaseForCustomer(
                     type="text"
                     className="form-input"
                     value={importFilename}
-                    onChange={(e) => setImportFilename(e.target.value)}
+                    onChange={(e) => {
+                      setImportFilename(e.target.value);
+                      setImportPreview(null);
+                      setColumnMapping({});
+                    }}
                   />
                 </div>
                 <div className="form-group">
@@ -2442,7 +2491,11 @@ function getCaseForCustomer(
                   <select
                     className="form-select"
                     value={importFormat}
-                    onChange={(e) => setImportFormat(e.target.value as 'json' | 'csv')}
+                    onChange={(e) => {
+                      setImportFormat(e.target.value as 'json' | 'csv');
+                      setImportPreview(null);
+                      setColumnMapping({});
+                    }}
                   >
                     <option value="json">JSON Array</option>
                     <option value="csv">CSV (Comma-separated)</option>
@@ -2457,7 +2510,11 @@ function getCaseForCustomer(
                   rows={8}
                   placeholder="Paste JSON or CSV..."
                   value={importContent}
-                  onChange={(e) => setImportContent(e.target.value)}
+                  onChange={(e) => {
+                    setImportContent(e.target.value);
+                    setImportPreview(null);
+                    setColumnMapping({});
+                  }}
                 />
               </div>
 
@@ -2468,6 +2525,8 @@ function getCaseForCustomer(
                   onClick={() => {
                     setImportFilename('support_sample.json');
                     setImportFormat('json');
+                    setImportPreview(null);
+                    setColumnMapping({});
                     setImportContent(
                       JSON.stringify(
                         [
@@ -2500,6 +2559,8 @@ function getCaseForCustomer(
                   onClick={() => {
                     setImportFilename('support_sample.csv');
                     setImportFormat('csv');
+                    setImportPreview(null);
+                    setColumnMapping({});
                     setImportContent(
                       'recordId,sourceType,occurredAt,text,status\nsupport:ticket-9101,support_ticket,2026-09-02T11:00:00Z,"User cannot generate quarterly rollups. Export times out after 180 seconds.",open\nsupport:ticket-9140,support_ticket,2026-09-05T16:20:00Z,"Follow-up from customer lead. Requesting status update on export reliability.",pending',
                     );
@@ -2534,88 +2595,7 @@ function getCaseForCustomer(
                     {JSON.stringify(importPreview.sampleRecords, null, 2)}
                   </pre>
 
-                  {/* Interactive Column Mapping UI */}
-                  {importPreview.detectedFields && importPreview.detectedFields.length > 0 && (
-                    <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '14px', marginBottom: '14px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                        <h4 style={{ fontSize: '0.86rem', fontWeight: 700, color: '#1e293b', margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <IconCheck size={14} /> Interactive Column Mapping
-                        </h4>
-                        <span style={{ fontSize: '0.72rem', background: '#e0f2fe', color: '#0369a1', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
-                          Auto-mapped + Custom Override
-                        </span>
-                      </div>
-                      <p style={{ fontSize: '0.78rem', color: '#64748b', marginBottom: '12px' }}>
-                        Confirm which source fields bind to Relate entity attributes for this import:
-                      </p>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
-                        <div>
-                          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                            Record Text / Message
-                          </label>
-                          <select
-                            className="form-select"
-                            style={{ width: '100%', fontSize: '0.76rem', padding: '4px 8px' }}
-                            value={columnMapping.textColumn || ''}
-                            onChange={(e) => setColumnMapping((prev) => ({ ...prev, textColumn: e.target.value || undefined }))}
-                          >
-                            <option value="">(Default Auto-detect)</option>
-                            {importPreview.detectedFields.map((f) => (
-                              <option key={f} value={f}>{f}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                            Occurred Timestamp
-                          </label>
-                          <select
-                            className="form-select"
-                            style={{ width: '100%', fontSize: '0.76rem', padding: '4px 8px' }}
-                            value={columnMapping.occurredAtColumn || ''}
-                            onChange={(e) => setColumnMapping((prev) => ({ ...prev, occurredAtColumn: e.target.value || undefined }))}
-                          >
-                            <option value="">(Default Auto-detect)</option>
-                            {importPreview.detectedFields.map((f) => (
-                              <option key={f} value={f}>{f}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                            Complaint / Category
-                          </label>
-                          <select
-                            className="form-select"
-                            style={{ width: '100%', fontSize: '0.76rem', padding: '4px 8px' }}
-                            value={columnMapping.complaintColumn || ''}
-                            onChange={(e) => setColumnMapping((prev) => ({ ...prev, complaintColumn: e.target.value || undefined }))}
-                          >
-                            <option value="">(Default Auto-detect)</option>
-                            {importPreview.detectedFields.map((f) => (
-                              <option key={f} value={f}>{f}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                            Product Issue ID
-                          </label>
-                          <select
-                            className="form-select"
-                            style={{ width: '100%', fontSize: '0.76rem', padding: '4px 8px' }}
-                            value={columnMapping.issueIdColumn || ''}
-                            onChange={(e) => setColumnMapping((prev) => ({ ...prev, issueIdColumn: e.target.value || undefined }))}
-                          >
-                            <option value="">(Default Auto-detect)</option>
-                            {importPreview.detectedFields.map((f) => (
-                              <option key={f} value={f}>{f}</option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                  {renderColumnMappingPanel()}
 
                   <button className="btn-success" onClick={handleImportCommit}>
                     Confirm & Ingest into Relate Graph
@@ -2905,55 +2885,65 @@ function getCaseForCustomer(
                 <div className="form-row">
                   <div className="form-group">
                     <label className="form-label">Filename</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={importFilename}
-                      onChange={(e) => setImportFilename(e.target.value)}
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={importFilename}
+                        onChange={(e) => {
+                          setImportFilename(e.target.value);
+                          setImportPreview(null);
+                          setColumnMapping({});
+                        }}
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Format</label>
+                      <select
+                        className="form-select"
+                        value={importFormat}
+                        onChange={(e) => {
+                          setImportFormat(e.target.value as 'json' | 'csv');
+                          setImportPreview(null);
+                          setColumnMapping({});
+                        }}
+                      >
+                        <option value="json">JSON Array</option>
+                        <option value="csv">CSV</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="form-group" style={{ marginBottom: '12px' }}>
+                    <textarea
+                      className="form-textarea"
+                      rows={5}
+                      placeholder="Paste JSON array or CSV rows..."
+                      value={importContent}
+                      onChange={(e) => {
+                        setImportContent(e.target.value);
+                        setImportPreview(null);
+                        setColumnMapping({});
+                      }}
                     />
                   </div>
-                  <div className="form-group">
-                    <label className="form-label">Format</label>
-                    <select
-                      className="form-select"
-                      value={importFormat}
-                      onChange={(e) => setImportFormat(e.target.value as 'json' | 'csv')}
-                    >
-                      <option value="json">JSON Array</option>
-                      <option value="csv">CSV</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="form-group" style={{ marginBottom: '12px' }}>
-                  <textarea
-                    className="form-textarea"
-                    rows={5}
-                    placeholder="Paste JSON array or CSV rows..."
-                    value={importContent}
-                    onChange={(e) => {
-                      setImportContent(e.target.value);
-                      setImportPreview(null);
-                    }}
-                  />
-                </div>
 
-                {importPreview && (
-                  <div style={{ marginBottom: '12px', padding: '12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0f172a', marginBottom: '6px' }}>
-                      Preview: {importPreview.detectedFormat.toUpperCase()} ({importPreview.recordCount} records)
-                    </div>
-                    {importPreview.warnings.length > 0 && (
-                      <div style={{ color: '#b45309', fontSize: '0.78rem', marginBottom: '6px' }}>
-                        {importPreview.warnings.map((w, i) => (
-                          <div key={i}>• {w}</div>
-                        ))}
+                  {importPreview && (
+                    <div style={{ marginBottom: '12px', padding: '12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                      <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0f172a', marginBottom: '6px' }}>
+                        Preview: {importPreview.detectedFormat.toUpperCase()} ({importPreview.recordCount} records)
                       </div>
-                    )}
-                    <pre className="code-block" style={{ maxHeight: '120px', fontSize: '0.76rem' }}>
-                      {JSON.stringify(importPreview.sampleRecords, null, 2)}
-                    </pre>
-                  </div>
-                )}
+                      {importPreview.warnings.length > 0 && (
+                        <div style={{ color: '#b45309', fontSize: '0.78rem', marginBottom: '6px' }}>
+                          {importPreview.warnings.map((w, i) => (
+                            <div key={i}>• {w}</div>
+                          ))}
+                        </div>
+                      )}
+                      <pre className="code-block" style={{ maxHeight: '120px', fontSize: '0.76rem', marginBottom: '12px' }}>
+                        {JSON.stringify(importPreview.sampleRecords, null, 2)}
+                      </pre>
+                      {renderColumnMappingPanel()}
+                    </div>
+                  )}
 
                 {importResult && (
                   <div
@@ -2975,6 +2965,7 @@ function getCaseForCustomer(
                       setImportFilename('support_sample.json');
                       setImportFormat('json');
                       setImportPreview(null);
+                      setColumnMapping({});
                       setImportResult(null);
                       setImportContent(
                         JSON.stringify(

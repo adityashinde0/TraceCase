@@ -2,15 +2,6 @@
  * TraceCase shared contracts and type definitions
  */
 
-// User Role & Session Context
-export type UserRole = 'operator' | 'analyst' | 'administrator' | 'auditor';
-
-export interface UserSessionContext {
-  userId: string;
-  role: UserRole;
-  permissions: string[];
-}
-
 // Service Health
 export interface HealthResponse {
   status: 'ok' | 'degraded';
