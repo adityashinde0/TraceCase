@@ -298,3 +298,4 @@ All 23 unit, integration, and regression tests run offline without external depe
 
 TraceCase is open-source software licensed under the [Apache License, Version 2.0](LICENSE).  
 Copyright 2026 TraceCase Contributors.
+- **Author:** **Aditya Shinde** ([adityashinde0](https://github.com/adityashinde0)).
