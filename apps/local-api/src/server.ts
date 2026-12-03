@@ -550,13 +550,14 @@ export function createServer(options: ServerOptions = {}): FastifyInstance {
         });
       }
 
-      const adapter = new AiAdapter();
-      if (!adapter.isEnabled) {
+      if (process.env.AI_ADAPTER_ENABLED === 'false') {
         return reply.code(403).send({
           error: 'AI_ADAPTER_DISABLED',
-          message: 'AI Adapter is disabled by default. Set AI_ADAPTER_ENABLED=true to enable.',
+          message: 'AI Adapter is disabled by configuration (AI_ADAPTER_ENABLED=false).',
         });
       }
+
+      const adapter = new AiAdapter({ enabled: true });
 
       let targetEnvelope: EvidenceEnvelope | null = null;
       const findings = caseManager.loadFindings(caseId);

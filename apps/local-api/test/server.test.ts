@@ -70,10 +70,10 @@ test('Local API: Full case lifecycle, imports, evidence query, review, backup, a
     const findingId = qData.evidenceEnvelope.findingId;
     const firstRecordId = qData.evidenceEnvelope.records[0].recordId;
 
-    // 5b. Grounded AI synthesis: disabled by default, rejects unpersisted envelopes, works when enabled on persisted finding
+    // 5b. Grounded AI synthesis: respects AI_ADAPTER_ENABLED=false, requires userOptIn, rejects unpersisted envelopes, works by default on persisted finding with userOptIn: true
     const prevAiFlag = process.env.AI_ADAPTER_ENABLED;
-    delete process.env.AI_ADAPTER_ENABLED;
     try {
+      process.env.AI_ADAPTER_ENABLED = 'false';
       const disabledAiRes = await app.inject({
         method: 'POST',
         url: '/api/v1/cases/case-alpha/ai-synthesis',
@@ -85,7 +85,18 @@ test('Local API: Full case lifecycle, imports, evidence query, review, backup, a
       assert.equal(disabledAiRes.statusCode, 403);
       assert.equal(JSON.parse(disabledAiRes.body).error, 'AI_ADAPTER_DISABLED');
 
-      process.env.AI_ADAPTER_ENABLED = 'true';
+      delete process.env.AI_ADAPTER_ENABLED;
+
+      const noOptInRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/cases/case-alpha/ai-synthesis',
+        payload: {
+          findingId,
+          userOptIn: false,
+        },
+      });
+      assert.equal(noOptInRes.statusCode, 400);
+      assert.equal(JSON.parse(noOptInRes.body).error, 'OPT_IN_REQUIRED');
 
       const unpersistedRes = await app.inject({
         method: 'POST',
@@ -543,9 +554,10 @@ test('Regression: columnMapping schema/falsy values, detectedFields aggregation,
     assert.equal(tData.evidenceEnvelope.records.length, 2);
     assert.equal(tData.evidenceEnvelope.records[0].text, '0', 'Falsy numeric 0 in mapped column must be preserved');
     assert.equal(tData.evidenceEnvelope.records[0].occurredAt, '2026-10-01T09:00:00Z');
+    assert.equal(tData.evidenceEnvelope.records[1].occurredAt, '2026-10-02T14:30:00Z');
     assert.ok(
-      tData.evidenceEnvelope.claims.some((c: { text: string }) => c.text.includes('2026-10-01T09:00:00Z')),
-      'support_resolution_timeline must resolve SupportInteraction.occurredAt',
+      tData.evidenceEnvelope.paths.some((p: string[]) => p.includes('tracker:ISSUE-777')),
+      'support_resolution_timeline must resolve SupportInteraction ESCALATED_TO ProductIssue',
     );
   } finally {
     await app.close();

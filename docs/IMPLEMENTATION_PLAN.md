@@ -107,7 +107,7 @@ Build and verify a thin, complete vertical slice before adding broad imports, AI
 ### Work
 
 - Implemented `AiAdapter` (`apps/local-api/src/ai-adapter.ts`) disabled by default (`AI_ADAPTER_ENABLED=true` required), with normalized prompt-injection filtering across questions and untrusted source records, and `evidenceRecordIds` grounding validation against Relate.
-- Exposed via opt-in `POST /api/v1/cases/:caseId/ai-synthesis` (`AI_ADAPTER_ENABLED=true` and `userOptIn: true` required; synthesizes only persisted findings from `findings.jsonl`) and interactive UI Grounded AI Synthesis card with deterministic local synthesis (zero external model calls).
+- Exposed via opt-in `POST /api/v1/cases/:caseId/ai-synthesis` (`userOptIn: true` required; synthesizes only persisted findings from `findings.jsonl`; `AI_ADAPTER_ENABLED=false` disables the route) and interactive UI Grounded AI Synthesis card with deterministic local synthesis (zero external model calls).
 
 ### Done when
 
